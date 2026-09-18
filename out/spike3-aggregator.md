@@ -17,7 +17,7 @@ Read-only counts. No collection writes. No card HTML / note fields. No AnkiWeb, 
 | Bot `findCards` `deck:GrokTutor::_smoke` | **PASS** count=2 |
 | Bot `findCards` `tag:grok-smoke` | **PASS** count=2 |
 | Bot `getDeckStats` named `GrokTutor::_smoke` | **PASS** total_in_deck=2 |
-| Desktop Browser sample (`tag:Med::Endeavor::Cardiovascular` etc.) | **DEFERRED** — DESKTOP AnkiConnect offline |
+| Laptop AnkiConnect sample (`tag:Med::Endeavor::Cardiovascular`) | **PASS** — count=1232 (2026-09-18, Dallin-Laptop, AC v6). Browser-equivalent `findCards` query string. |
 | Full-collection scan | not run (forbidden) |
 
 Bot VM collection is throwaway plumbing, **not** schema SoT.
@@ -49,6 +49,25 @@ Bot queries (this host):
 
 - `deck:GrokTutor::_smoke`
 - `tag:grok-smoke`
+
+
+## Laptop close (2026-09-18)
+
+Machine: **Dallin-Laptop** (`641b40a8-42d4-4a6f-a775-4510ab32f9ae`). AnkiConnect v6 at `http://127.0.0.1:8765`. Read-only.
+
+Primary allowlisted sample (one `Med::Endeavor::*` branch, not full-collection scan):
+
+| Query | findCards count | ms |
+|---|---:|---:|
+| `tag:Med::Endeavor::Cardiovascular` | 1232 | 740 |
+| `tag:CNC::g/m-code` | 88 | 207 |
+| `tag:linguistics::japanese::common` | 14526 | 258 |
+
+Skipped this close (risk of large scans / hung client): `tag:Med::TOP200`, `tag:UG::Asia`.
+
+Gate: AnkiConnect `findCards` with the same query string Anki Browser would use. No `cardsInfo` / `notesInfo` / field HTML. No collection writes.
+
+**Ship** for Spike 3 close on Laptop. Bot plumbing remains PASS. Beat 2 (wire report into add-on) may proceed per Chief.
 
 ## Leave alone
 
@@ -87,7 +106,7 @@ If DESKTOP AnkiConnect is still down, leave this row **DEFERRED**.
 .venv/bin/python -m aggregator.smoke
 ```
 
-Expect: 25 passed; `Bot plumbing PASS`; Desktop deferred line.
+Expect: 25 passed; `Bot plumbing PASS`; Laptop Med:: sample PASS (see Laptop close).
 
 ## Git note
 
