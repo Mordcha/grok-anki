@@ -1,0 +1,16 @@
+Grok Tutor report
+
+Strengths
+  (no review signal yet)
+
+Weaknesses
+  (no review signal yet)
+
+Sample counts
+  Med::Endeavor::Cardiovascular  query=tag:Med::Endeavor::Cardiovascular  n=0/0  dueish=0  ease=0.0  lapses=0.00  ivl=0.0
+  Med::TOP200  query=tag:Med::TOP200  n=0/0  dueish=0  ease=0.0  lapses=0.00  ivl=0.0
+  UG::Asia  query=tag:UG::Asia  n=0/0  dueish=0  ease=0.0  lapses=0.00  ivl=0.0
+  linguistics::japanese::common  query=tag:linguistics::japanese::common  n=0/0  dueish=0  ease=0.0  lapses=0.00  ivl=0.0
+  CNC::g/m-code  query=tag:CNC::g/m-code  n=0/0  dueish=0  ease=0.0  lapses=0.00  ivl=0.0
+  GrokTutor  query=deck:GrokTutor::_smoke  n=2/2  dueish=0  ease=0.0  lapses=0.00  ivl=0.0
+  GrokTutor  query=tag:grok-smoke  n=2/2  dueish=0  ease=0.0  lapses=0.00  ivl=0.0

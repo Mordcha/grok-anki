@@ -22,15 +22,22 @@ Spike 1: toggleable QWebEngineView pane loading https://grok.com. Not the analys
 
 Spike 3: read-only `aggregator/` matches Anki Browser queries on an allowlisted sample. Bot AnkiConnect plumbing verified. Desktop Browser sample deferred (DESKTOP offline). See `out/spike3-aggregator.md`.
 
+Beat 2: add-on report dock (native Qt, not grok.com) shows strengths / weaknesses / sample counts from allowlisted `mw.col` queries. Spike 1 Grok pane is a separate Tools toggle. See `out/beat2-report.md`.
+
 ## Layout
 
 ```
-addon/                  Spike 1 add-on (symlink this folder)
+addon/                  Anki add-on (symlink this folder)
+  grok_pane.py          Spike 1 QWebEngineView → grok.com
+  local_agg.py          in-process allowlisted clusters
+  report_panel.py       Tools → Grok Tutor report
+  grouping.py / queries.py  vendored from aggregator/
 aggregator/             Spike 3 read-only counts (AnkiConnect)
 docs/CHIEF_BRIEF.md     locked brief + PStack rules
 docs/COLLECTION_SCHEMA.md  Spike 2 grouping lock
 out/spike1-qwebengine.md
 out/spike3-aggregator.md
+out/beat2-report.md
 TRACKER.md              live status + board URLs
 ```
 
@@ -59,7 +66,7 @@ mkdir "%APPDATA%\Anki2\addons21\grok_anki_spike1"
 xcopy /E /I C:\path\to\grok-anki\addon "%APPDATA%\Anki2\addons21\grok_anki_spike1"
 ```
 
-Restart Anki. **Tools → Grok pane (Spike 1)** shows or hides the right dock. The dock loads `https://grok.com`. Click again to hide.
+Restart Anki. **Tools → Grok pane** shows or hides the right dock. The dock loads `https://grok.com`. Click again to hide.
 
 If `QWebEngineView` cannot import or start: menu still exists; Anki shows an 8s tooltip hard-block. There is no other embed. Gate notes: `out/spike1-qwebengine.md`.
 
@@ -78,6 +85,21 @@ python3 -m venv .venv
 ```
 
 `grouping_key` = longest allowlisted hierarchical tag (`Med::`, `UG::`, `linguistics::`, `CNC::`), else deck root, else `untagged`. Never `cardsInfo` / note fields.
+
+## Beat 2 — report
+
+Same symlink as Spike 1. Restart Anki.
+
+- **Tools → Grok Tutor report** — native dock: Strengths / Weaknesses / Sample counts. Refresh button. Scheduling stats only (queue, ease, lapses, interval), cap 200 cards per allowlisted query.
+- **Tools → Grok pane** — still grok.com; independent. Report works if WebEngine fails.
+- Reviewer: thin **Grok card** strip with deck, tag names, ease, interval, lapses (no field text).
+
+Bot smoke expect: Sample counts includes `deck:GrokTutor::_smoke` and `tag:grok-smoke` at count=2.
+
+```sh
+.venv/bin/python -m pytest tests -q
+GROK_ANKI_BEAT2_AUTO=1 GROK_ANKI_BEAT2_DUMP=out/beat2-dump.txt anki -b "$ANKI_BASE"
+```
 
 ## Rules
 

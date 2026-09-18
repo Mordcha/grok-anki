@@ -8,3 +8,7 @@ out/*
 *.ankiaddon
 *.apkg
 !out/spike1-gui-proof.png
+!out/beat2-report.md
+!out/beat2-gui-proof.png
+!out/beat2-tools-menu.png
+!out/beat2-dump.txt

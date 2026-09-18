@@ -2,6 +2,10 @@
 
 ## 2026-09-18
 
+- Beat 2: `addon/` local report dock (Tools → Grok Tutor report). In-process `mw.col.find_cards` on allowlisted queries only, cap 200 for scheduling stats. Strengths/weaknesses from lapses/ease. Vendored `grouping.py` / `queries.py`. Reviewer strip: deck/tags/ease/ivl/lapses only.
+- Spike 1 Grok pane remains a separate Tools toggle. Report does not use QWebEngineView.
+- Gate: `out/beat2-report.md`. `human_version` 0.2.0-beat2.
+
 - Spike 3 close: Laptop AnkiConnect allowlisted `tag:Med::Endeavor::Cardiovascular` count=1232 (Browser-equivalent). Gate updated.
 
 - Spike 3: `aggregator/` read-only local counts. `grouping_key` per `docs/COLLECTION_SCHEMA.md` @8e640cb. AnkiConnectReader: `version` / `findCards` count / named `getDeckStats` only. No `cardsInfo` / `notesInfo`.
