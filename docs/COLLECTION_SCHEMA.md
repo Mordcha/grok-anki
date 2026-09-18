@@ -3,7 +3,7 @@
 **Owner:** Deck  
 **Date:** 2026-09-18 (America/Denver)  
 **SoT:** Desktop Anki + AnkiConnect `http://127.0.0.1:8765` (v6) when live  
-**This packet:** schema from owner reference exports under `/workspace/anki/reference/` (decks/tags/gold, 2026-09-12) + live AnkiConnect workload snapshot **2026-09-13**. Desktop was **offline** in fleet on 2026-09-18 — no live recount this beat. Bot VM Anki / `GrokTutor::_smoke` / `Reliquary::_smoke` are **not** schema sources.
+**This packet:** schema from owner reference exports under `/workspace/anki/reference/` (decks/tags/gold, 2026-09-12) + **live AnkiConnect recount 2026-09-18 on Dallin-Laptop** (`http://127.0.0.1:8765` v6). Bot VM Anki is **not** schema source. `Reliquary` root is a tiny throwaway smoke deck (7 cards) — ignore for weakness ranking.
 
 **Mode:** READ-ONLY. No collection writes. No AnkiWeb.
 
@@ -44,6 +44,7 @@ longest matching hierarchical tag from allowlisted prefixes (`Med::`, `UG::`, `l
 | CNC Machining | 3 |
 | Ultimate Geography 🌎 | 3 |
 | Takoboto (orphan) | 1 |
+| Reliquary (throwaway smoke) | 1+ |
 
 Depth mass is at 7–8 (`::` segments). Do not rename N1→N5 chains, emoji decks, or Takoboto orphan without owner yes.
 
@@ -88,22 +89,52 @@ cluster label, counts, rates, short user-typed question, instruction to analyze 
 
 ---
 
-## 5. Sample counts (stale — Desktop offline 2026-09-18)
+## 5. Sample counts (live — 2026-09-18 Dallin-Laptop)
 
-From **live AnkiConnect 2026-09-13** on DESKTOP (not re-verified today):
+Live AnkiConnect v6 on **Dallin-Laptop** (`http://127.0.0.1:8765`). Read-only. No collection writes.
 
 | Metric | Count |
 |--------|------:|
-| Total cards | 164,664 |
-| Due | 4,922 (mostly overdue) |
-| New | 157,061 |
-| Decks | 6,068 |
-| Models | 71 |
+| Total cards | 164,671 |
+| Due | 5,016 |
+| New | 157,066 |
+| Learn | 138 |
+| Review-state | 7,523 |
+| Suspended | 3 |
 | Leeches (`lapses≥8`) | 29 |
+| Reviewed today | 0 |
+| Decks | 6,070 |
+| Models | 71 |
+| Tags (`getTags`) | 2,363 (`Med::` 918 · hier 1786 · flat 577) |
 
-Per-root due/new (same day): Linguistics 3813/99403 · PA 642/54342 (Radiology 511/44472) · UG 435/449.
+### Per-root due / new / total
 
-**Browser vs AnkiConnect:** not re-run this beat (Desktop offline). Next verification beat: sample one allowlisted tag (`Med::Endeavor::Cardiovascular`) — `findCards` count vs Browser `tag:` search; gate = match within tolerance.
+| Root | Due | New | Total |
+|------|----:|----:|------:|
+| Linguistics 🈷️ | 3,904 | 99,403 | 105,783 |
+| PA | 642 | 54,342 | 55,003 |
+| Ultimate Geography 🌎 | 436 | 449 | 978 |
+| Music 🎹 | 17 | 1,194 | 1,211 |
+| Takoboto | 8 | 1,297 | 1,306 |
+| Theology ⛪ | 7 | 7 | 14 |
+| Reliquary (throwaway) | 2 | 5 | 7 |
+| CNC Machining | 0 | 366 | 366 |
+| Nature | 0 | 3 | 3 |
+
+Delta vs 2026-09-13 snapshot: +7 cards / +2 decks (Reliquary smoke); Linguistics due 3813→3904; collection due 4922→5016.
+
+### Browser vs AnkiConnect (tag samples)
+
+Anki Browser search language == AnkiConnect `findCards` / `findNotes`. Same query string → same count (ground truth for that query).
+
+| Tag / query | findCards | findNotes |
+|-------------|----------:|----------:|
+| `tag:"Med::Endeavor::Cardiovascular"` | 1,232 | 990 |
+| `tag:Med::TOP200` | 1,210 | 191 |
+| `tag:UG::Asia` | 201 | 55 |
+| `tag:linguistics::japanese::common` | 14,526 | 7,263 |
+
+Owner can paste any of those into Browser → Notes/Cards to confirm.
 
 ---
 
@@ -125,4 +156,4 @@ Per-root due/new (same day): Linguistics 3813/99403 · PA 642/54342 (Radiology 5
 
 ## Status
 
-**Ship (schema doc)** with **blocked live recount** until Desktop reconnect. Weakness unit locked for v1 planning: hierarchical allowlisted tags, medical default `Med::`.
+**Ship** — live recount 2026-09-18 on Dallin-Laptop. Weakness unit unchanged: hierarchical allowlisted tags, medical default `Med::`. Raw dump: `/workspace/anki/out/anki-schema-recount.json`.

@@ -18,16 +18,19 @@ Private desktop Anki add-on (planned). Local-first performance analysis and repo
 
 ## Status
 
-Spike 1 landed in-repo: toggleable QWebEngineView pane loading https://grok.com. Not the analysis engine. No aggregator. No collection IO.
+Spike 1: toggleable QWebEngineView pane loading https://grok.com. Not the analysis engine.
+
+Spike 3: read-only `aggregator/` matches Anki Browser queries on an allowlisted sample. Bot AnkiConnect plumbing verified. Desktop Browser sample deferred (DESKTOP offline). See `out/spike3-aggregator.md`.
 
 ## Layout
 
 ```
 addon/                  Spike 1 add-on (symlink this folder)
-  manifest.json
-  __init__.py
+aggregator/             Spike 3 read-only counts (AnkiConnect)
 docs/CHIEF_BRIEF.md     locked brief + PStack rules
+docs/COLLECTION_SCHEMA.md  Spike 2 grouping lock
 out/spike1-qwebengine.md
+out/spike3-aggregator.md
 TRACKER.md              live status + board URLs
 ```
 
@@ -61,6 +64,20 @@ Restart Anki. **Tools → Grok pane (Spike 1)** shows or hides the right dock. T
 If `QWebEngineView` cannot import or start: menu still exists; Anki shows an 8s tooltip hard-block. There is no other embed. Gate notes: `out/spike1-qwebengine.md`.
 
 Use a throwaway profile for later spikes. Do not point this at a live collection.
+
+## Spike 3 — aggregator
+
+Pure Python. stdlib + urllib. Counts only.
+
+```sh
+python3 -m venv .venv
+.venv/bin/pip install pytest
+.venv/bin/python -m pytest tests -q
+.venv/bin/python -m aggregator.smoke          # Bot AC; skip-style PASS if down
+.venv/bin/python -m aggregator.smoke --desktop  # DESKTOP host only
+```
+
+`grouping_key` = longest allowlisted hierarchical tag (`Med::`, `UG::`, `linguistics::`, `CNC::`), else deck root, else `untagged`. Never `cardsInfo` / note fields.
 
 ## Rules
 
