@@ -59,6 +59,23 @@ def _ensure_dock() -> QDockWidget | None:
         return None
 
 
+def load_url(url: str) -> bool:
+    """Show the Grok pane and navigate. False if WebEngine is unavailable."""
+    dock = _ensure_dock()
+    if dock is None:
+        return False
+    view = dock.widget()
+    if view is None or not hasattr(view, "setUrl"):
+        return False
+    try:
+        view.setUrl(QUrl(url))
+    except Exception:
+        return False
+    dock.setVisible(True)
+    _sync_action(True)
+    return True
+
+
 def _toggle(checked: bool) -> None:
     dock = _ensure_dock()
     if dock is None:

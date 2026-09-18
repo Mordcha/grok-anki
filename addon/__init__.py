@@ -1,5 +1,6 @@
-# Beat 2: local Grok Tutor report + Spike 1 Grok pane (separate).
-# No card HTML / note fields off-box. No collection writes. No OE.
+# Beat 3: local report + Open in Grok.com (sanitized aggregates).
+# Spike 1 Grok pane stays separate. No card HTML / note fields off-box.
+# No collection writes. No OE.
 
 from __future__ import annotations
 

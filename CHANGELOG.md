@@ -2,6 +2,9 @@
 
 ## 2026-09-18
 
+- Beat 3: “Open in Grok.com” on the Grok Tutor report dock. `sanitizer.build_prompt` from cluster labels + n/dueish/ease/lapses/ivl only; refuses HTML-ish strings. Prefill URL is documented `https://grok.com/?q=` (not `?prompt=`). Tries existing QWebEngine Grok pane, then external URL, then clipboard. Report stays local. No collection writes.
+- Gate: `out/beat3-open-grok.md`. `human_version` 0.3.0-beat3.
+
 - Beat 2: `addon/` local report dock (Tools → Grok Tutor report). In-process `mw.col.find_cards` on allowlisted queries only, cap 200 for scheduling stats. Strengths/weaknesses from lapses/ease. Vendored `grouping.py` / `queries.py`. Reviewer strip: deck/tags/ease/ivl/lapses only.
 - Spike 1 Grok pane remains a separate Tools toggle. Report does not use QWebEngineView.
 - Gate: `out/beat2-report.md`. `human_version` 0.2.0-beat2.

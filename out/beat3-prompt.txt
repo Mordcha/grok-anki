@@ -1,0 +1,19 @@
+path=PATH_EMBED
+url=https://grok.com/?q=Analyze%20these%20Anki%20cluster%20aggregates%20%28labels%20and%20scheduling%20rates%20only%29.%20Identify%20strengths%20and%20weaknesses.%20Do%20not%20request%20card%20text.%0A%0AStrengths%3A%0A%28no%20review%20signal%20yet%29%0A%0AWeaknesses%3A%0A%28no%20review%20signal%20yet%29%0A%0AClusters%3A%0A-%20Med%3A%3AEndeavor%3A%3ACardiovascular%20%20n%3D0%20%20dueish%3D0%20%20ease%3D0.0%20%20lapses%3D0.00%20%20ivl%3D0.0%0A-%20Med%3A%3ATOP200%20%20n%3D0%20%20dueish%3D0%20%20ease%3D0.0%20%20lapses%3D0.00%20%20ivl%3D0.0%0A-%20UG%3A%3AAsia%20%20n%3D0%20%20dueish%3D0%20%20ease%3D0.0%20%20lapses%3D0.00%20%20ivl%3D0.0%0A-%20linguistics%3A%3Ajapanese%3A%3Acommon%20%20n%3D0%20%20dueish%3D0%20%20ease%3D0.0%20%20lapses%3D0.00%20%20ivl%3D0.0%0A-%20CNC%3A%3Ag%2Fm-code%20%20n%3D0%20%20dueish%3D0%20%20ease%3D0.0%20%20lapses%3D0.00%20%20ivl%3D0.0%0A-%20GrokTutor%20%20n%3D2%20%20dueish%3D0%20%20ease%3D0.0%20%20lapses%3D0.00%20%20ivl%3D0.0%0A-%20GrokTutor%20%20n%3D2%20%20dueish%3D0%20%20ease%3D0.0%20%20lapses%3D0.00%20%20ivl%3D0.0
+---
+Analyze these Anki cluster aggregates (labels and scheduling rates only). Identify strengths and weaknesses. Do not request card text.
+
+Strengths:
+(no review signal yet)
+
+Weaknesses:
+(no review signal yet)
+
+Clusters:
+- Med::Endeavor::Cardiovascular  n=0  dueish=0  ease=0.0  lapses=0.00  ivl=0.0
+- Med::TOP200  n=0  dueish=0  ease=0.0  lapses=0.00  ivl=0.0
+- UG::Asia  n=0  dueish=0  ease=0.0  lapses=0.00  ivl=0.0
+- linguistics::japanese::common  n=0  dueish=0  ease=0.0  lapses=0.00  ivl=0.0
+- CNC::g/m-code  n=0  dueish=0  ease=0.0  lapses=0.00  ivl=0.0
+- GrokTutor  n=2  dueish=0  ease=0.0  lapses=0.00  ivl=0.0
+- GrokTutor  n=2  dueish=0  ease=0.0  lapses=0.00  ivl=0.0

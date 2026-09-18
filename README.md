@@ -24,13 +24,17 @@ Spike 3: read-only `aggregator/` matches Anki Browser queries on an allowlisted 
 
 Beat 2: add-on report dock (native Qt, not grok.com) shows strengths / weaknesses / sample counts from allowlisted `mw.col` queries. Spike 1 Grok pane is a separate Tools toggle. See `out/beat2-report.md`.
 
+Beat 3: **Open in Grok.com** on that dock builds a sanitized prompt (labels + rates only) and loads `https://grok.com/?q=` into the existing Grok pane when WebEngine works; otherwise external URL or clipboard. See `out/beat3-open-grok.md`.
+
 ## Layout
 
 ```
 addon/                  Anki add-on (symlink this folder)
   grok_pane.py          Spike 1 QWebEngineView → grok.com
   local_agg.py          in-process allowlisted clusters
-  report_panel.py       Tools → Grok Tutor report
+  sanitizer.py          aggregates-only grok.com prompt
+  open_grok.py          embed / external URL / clipboard
+  report_panel.py       Tools → Grok Tutor report + Open in Grok.com
   grouping.py / queries.py  vendored from aggregator/
 aggregator/             Spike 3 read-only counts (AnkiConnect)
 docs/CHIEF_BRIEF.md     locked brief + PStack rules
@@ -38,6 +42,7 @@ docs/COLLECTION_SCHEMA.md  Spike 2 grouping lock
 out/spike1-qwebengine.md
 out/spike3-aggregator.md
 out/beat2-report.md
+out/beat3-open-grok.md
 TRACKER.md              live status + board URLs
 ```
 
@@ -100,6 +105,18 @@ Bot smoke expect: Sample counts includes `deck:GrokTutor::_smoke` and `tag:grok-
 .venv/bin/python -m pytest tests -q
 GROK_ANKI_BEAT2_AUTO=1 GROK_ANKI_BEAT2_DUMP=out/beat2-dump.txt anki -b "$ANKI_BASE"
 ```
+
+## Beat 3 — Open in Grok.com
+
+Same report dock. **Open in Grok.com** next to Refresh. Prompt is labels + n/dueish/ease/lapses/ivl only; HTML-ish strings are refused. Prefill URL is documented `https://grok.com/?q=` (`?prompt=` is a no-op and is not used).
+
+Tries the existing Grok pane first (`PATH_EMBED`), then the system browser (`PATH_EXTERNAL_URL`), then clipboard + tooltip “prompt copied — paste in Grok” (`PATH_CLIPBOARD`). Report stays local. Grok pane stays a separate dock.
+
+```sh
+GROK_ANKI_BEAT3_AUTO=1 GROK_ANKI_BEAT3_DUMP=out/beat3-prompt.txt anki -b "$ANKI_BASE"
+```
+
+Gate: `out/beat3-open-grok.md`. Bot prove this host: `PATH_EMBED`.
 
 ## Rules
 

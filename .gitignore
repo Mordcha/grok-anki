@@ -12,3 +12,6 @@ out/*
 !out/beat2-gui-proof.png
 !out/beat2-tools-menu.png
 !out/beat2-dump.txt
+
+!out/beat3-gui-proof.png
+!out/beat3-prompt.txt
