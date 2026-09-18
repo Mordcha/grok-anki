@@ -88,3 +88,7 @@ If DESKTOP AnkiConnect is still down, leave this row **DEFERRED**.
 ```
 
 Expect: 25 passed; `Bot plumbing PASS`; Desktop deferred line.
+
+## Git note
+
+Spike 3 tree is on `origin/main` at **5caabac** (Deck live-recount commit also carried Forge’s pre-staged `aggregator/` + tests + this gate — working tree verified intact; no rebase/recovery needed).
