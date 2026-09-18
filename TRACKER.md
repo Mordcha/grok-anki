@@ -13,4 +13,6 @@
 | PStack | Forge default on code; Deck only for technical verification; Chief does not run it |
 | v1 | analysis + report only |
 | Lessons / OE | phase 2 |
-| Last push | 2026-09-15 scaffold + board |
+| **Spike 1** | **Landed in-repo** (2026-09-17). `addon/` Tools toggle → `QWebEngineView` → https://grok.com. Linux Anki 26.09.2: import + load **PASS**; live throwaway GUI dock **PASS** (`out/spike1-gui-proof.png`). Windows not run. Gate: `out/spike1-qwebengine.md`. Not the analysis engine. |
+| Spike 2–4 | not this beat |
+| Last change | 2026-09-17 Spike 1 add-on + gate doc |

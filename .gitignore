@@ -2,6 +2,8 @@
 __pycache__/
 *.pyc
 .venv/
-out/
+out/*
+!out/*.md
 *.ankiaddon
 *.apkg
+!out/spike1-gui-proof.png

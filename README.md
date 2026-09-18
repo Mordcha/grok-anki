@@ -18,16 +18,49 @@ Private desktop Anki add-on (planned). Local-first performance analysis and repo
 
 ## Status
 
-Scaffold. Brief filed. No add-on code. Spikes not assigned.
+Spike 1 landed in-repo: toggleable QWebEngineView pane loading https://grok.com. Not the analysis engine. No aggregator. No collection IO.
 
 ## Layout
 
 ```
-docs/CHIEF_BRIEF.md   locked brief + PStack rules
-TRACKER.md            live status + board URLs
+addon/                  Spike 1 add-on (symlink this folder)
+  manifest.json
+  __init__.py
+docs/CHIEF_BRIEF.md     locked brief + PStack rules
+out/spike1-qwebengine.md
+TRACKER.md              live status + board URLs
 ```
 
 No script writes to Anki. No card HTML leaves the machine in v1.
+
+## Spike 1 — install and toggle
+
+Package id: `grok_anki_spike1`. Target: Anki 26 Qt6 (`aqt.qt`).
+
+`$ANKI_BASE` is Anki’s data dir (`anki -b`, or env `ANKI_BASE`). Defaults:
+
+- Linux: `~/.local/share/Anki2`
+- Windows: `%APPDATA%\Anki2`
+
+Symlink (Linux):
+
+```sh
+mkdir -p "$ANKI_BASE/addons21"
+ln -snf /path/to/grok-anki/addon "$ANKI_BASE/addons21/grok_anki_spike1"
+```
+
+Windows copy or junction:
+
+```bat
+mkdir "%APPDATA%\Anki2\addons21\grok_anki_spike1"
+xcopy /E /I C:\path\to\grok-anki\addon "%APPDATA%\Anki2\addons21\grok_anki_spike1"
+```
+
+Restart Anki. **Tools → Grok pane (Spike 1)** shows or hides the right dock. The dock loads `https://grok.com`. Click again to hide.
+
+If `QWebEngineView` cannot import or start: menu still exists; Anki shows an 8s tooltip hard-block. There is no other embed. Gate notes: `out/spike1-qwebengine.md`.
+
+Use a throwaway profile for later spikes. Do not point this at a live collection.
 
 ## Rules
 
