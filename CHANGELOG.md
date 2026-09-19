@@ -2,6 +2,8 @@
 
 ## 2026-09-18
 
+- Beat 8: Desktop UX polish. Report + Grok pane `setMinimumWidth` **200** (drag to ≤ ~25% of a typical window). Tools → one **Grok Tutor** submenu (Report, Grok pane, This deck, Dock left, Dock right). Dock side persists in `$ANKI_BASE/grok_anki_prefs.json` (default right; not inside `grok_anki_web`). Title-bar Close / Float tooltips via Qt dock features + `qt_dockwidget_*` buttons / event filter. Quiet status `Grok Tutor report · HH:MM:SS` (no yellow “Updated” flash). **Collection** replaces Library sample (whole-collection scheduling sample; Med:: schema else deck/subdeck path; CARD_CAP / PER_CLUSTER_CAP / COLLECTION_CARD_CAP / CLUSTER_CAP). **This deck** includes subdecks (`deck:"Name::*"` / child tree) with `<details>` breakdown. Persistent WebEngine profile path unchanged. No collection writes. No OE. Gate: `out/beat8-ux.md`. `human_version` 0.8.0-beat8.
+
 - Beat 7: Desktop UX + richer report. Undocked **Put back**; tooltips on every button; **Open Grok** (embed, not browser); Refresh always shows **Updated HH:MM:SS**; Export opens Explorer / `xdg-open`; persistent `QWebEngineProfile` under `$ANKI_BASE/grok_anki_web`; **Library sample** vs **This deck** (`deck:"Name"` only); QTextBrowser HTML + local CSS bars (tier mix, due soon). No collection writes. No OE. Gate: `out/beat7-ux-report.md`. `human_version` 0.7.0-beat7.
 
 - Beat 6: Desktop (DESKTOP-L6JF65U) private add-on install + live Med:: smoke. Open-in-Grok **PATH_EMBED** on Windows Anki (no code patch). Dock shows weak/watch on real clusters; Export md+json. Gate: `out/beat6-desktop-live.md`.

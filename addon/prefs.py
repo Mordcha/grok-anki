@@ -1,0 +1,74 @@
+"""Persist Grok Tutor chrome prefs under the Anki data dir.
+
+File: `{mw.pm.base}/grok_anki_prefs.json` (or $ANKI_BASE). Not inside
+`grok_anki_web` (WebEngine profile — Beat 7 owner PASS, do not regress).
+"""
+
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+from typing import Any
+
+PREFS_FILENAME = "grok_anki_prefs.json"
+SIDE_LEFT = "left"
+SIDE_RIGHT = "right"
+DEFAULT_SIDE = SIDE_RIGHT
+VALID_SIDES = frozenset({SIDE_LEFT, SIDE_RIGHT})
+
+_DEFAULTS: dict[str, Any] = {"dock_side": DEFAULT_SIDE}
+
+
+def prefs_path(anki_base: str | Path | None) -> Path | None:
+    if not anki_base:
+        env = (os.environ.get("ANKI_BASE") or "").strip()
+        if env:
+            return Path(env) / PREFS_FILENAME
+        return None
+    return Path(anki_base) / PREFS_FILENAME
+
+
+def normalize_side(side: str | None) -> str:
+    s = (side or "").strip().lower()
+    if s in VALID_SIDES:
+        return s
+    return DEFAULT_SIDE
+
+
+def load_prefs(anki_base: str | Path | None) -> dict[str, Any]:
+    path = prefs_path(anki_base)
+    out = dict(_DEFAULTS)
+    if path is None or not path.is_file():
+        return out
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError, TypeError, ValueError):
+        return out
+    if not isinstance(data, dict):
+        return out
+    out["dock_side"] = normalize_side(data.get("dock_side"))
+    return out
+
+
+def save_prefs(anki_base: str | Path | None, prefs: dict[str, Any]) -> Path | None:
+    path = prefs_path(anki_base)
+    if path is None:
+        return None
+    body = {"dock_side": normalize_side(prefs.get("dock_side"))}
+    path.parent.mkdir(parents=True, exist_ok=True)
+    text = json.dumps(body, indent=2, sort_keys=True) + "\n"
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
+def anki_base_from_mw(mw: object | None) -> Path | None:
+    if mw is None:
+        env = (os.environ.get("ANKI_BASE") or "").strip()
+        return Path(env) if env else None
+    pm = getattr(mw, "pm", None)
+    base = getattr(pm, "base", None)
+    if not base:
+        env = (os.environ.get("ANKI_BASE") or "").strip()
+        return Path(env) if env else None
+    return Path(base)

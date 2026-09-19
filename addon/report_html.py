@@ -11,8 +11,8 @@ from collections import Counter
 from collections.abc import Sequence
 
 from .local_agg import (
+    BREAKDOWN_SUBDECK,
     MODE_DECK,
-    MODE_LIBRARY,
     Cluster,
     Report,
     cluster_tier,
@@ -150,10 +150,30 @@ def _section(title: str, clusters: Sequence[Cluster], *, signal: bool) -> str:
 def _scope_line(report: Report) -> str:
     if report.mode == MODE_DECK:
         name = report.scope or "current deck"
-        return f"<p><b>This deck:</b> {_esc(name)}</p>"
-    if report.mode == MODE_LIBRARY:
-        return "<p><b>Library sample</b></p>"
-    return ""
+        extra = ""
+        if report.breakdown == BREAKDOWN_SUBDECK:
+            extra = " <i>(includes subdecks)</i>"
+        return f"<p><b>This deck:</b> {_esc(name)}{extra}</p>"
+    return "<p><b>Collection</b></p>"
+
+
+def _subdeck_details(clusters: Sequence[Cluster]) -> str:
+    """Disclosure sections per subdeck. QTextBrowser may ignore <details>; <h3> stays."""
+    if not clusters:
+        return ""
+    parts = ["<h2>Subdecks</h2>"]
+    for c in clusters:
+        if c.error:
+            inner = f"<p>error={_esc(c.error)}</p>"
+        else:
+            inner = _cluster_block(c)
+        parts.append(
+            "<details open>"
+            f"<summary><h3>{_esc(c.label)}</h3></summary>"
+            f"{inner}"
+            "</details>"
+        )
+    return "\n".join(parts)
 
 
 def format_report_html(report: Report) -> str:
@@ -167,10 +187,16 @@ def format_report_html(report: Report) -> str:
         '<html><body style="font-family: sans-serif; font-size: 13px;">',
         "<h1>Grok Tutor report</h1>",
         _scope_line(report),
-        "<h3>Tier mix</h3>",
-        _stacked_bar(mix_items) if mix_items else "<p>(none)</p>",
-        "<h3>Due soon by cluster</h3>",
     ]
+    if report.breakdown == BREAKDOWN_SUBDECK:
+        parts.append(_subdeck_details(report.clusters))
+    parts.extend(
+        [
+            "<h3>Tier mix</h3>",
+            _stacked_bar(mix_items) if mix_items else "<p>(none)</p>",
+            "<h3>Due soon by cluster</h3>",
+        ]
+    )
     if due:
         rows = "".join(
             _h_bar(label, frac, f"{frac:.0%}") for label, frac in due

@@ -1,6 +1,6 @@
 # Spike 1 shell: toggleable QWebEngineView loading https://grok.com.
 # Isolated so a WebEngine failure cannot block the local report.
-# Beat 7: persistent QWebEngineProfile under Anki data / grok_anki_web.
+# Persistent QWebEngineProfile under Anki data / grok_anki_web (do not regress).
 
 from __future__ import annotations
 
@@ -11,7 +11,6 @@ from aqt.qt import (
     QAction,
     QDockWidget,
     QHBoxLayout,
-    Qt,
     QUrl,
     QVBoxLayout,
     QWidget,
@@ -19,8 +18,16 @@ from aqt.qt import (
 )
 from aqt.utils import tooltip
 
-from .chrome import BTN_PUT_BACK, GROK_DOCK_TITLE, TIP_GROK_PANE_ACTION, TIP_PUT_BACK
+from .chrome import (
+    BTN_PUT_BACK,
+    GROK_DOCK_TITLE,
+    MENU_GROK_PANE,
+    TIP_GROK_PANE_ACTION,
+    TIP_PUT_BACK,
+)
+from .dock_chrome import current_side, qt_area, register_dock
 from .put_back import make_put_back_button
+from .tutor_menu import add_tutor_action
 from .web_profile import grok_web_storage_path
 
 GROK_URL = "https://grok.com"
@@ -121,11 +128,6 @@ def _ensure_dock() -> QDockWidget | None:
         layout.setContentsMargins(0, 0, 0, 0)
         dock = QDockWidget(GROK_DOCK_TITLE, mw)
         dock.setObjectName("grok_anki_spike1")
-        dock.setAllowedAreas(
-            Qt.DockWidgetArea.LeftDockWidgetArea
-            | Qt.DockWidgetArea.RightDockWidgetArea
-        )
-        dock.setMinimumWidth(360)
         bar_w = QWidget(body)
         bar = QHBoxLayout(bar_w)
         bar.setContentsMargins(4, 4, 4, 0)
@@ -137,7 +139,8 @@ def _ensure_dock() -> QDockWidget | None:
         layout.addWidget(bar_w)
         layout.addWidget(view)
         dock.setWidget(body)
-        mw.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea, dock)
+        mw.addDockWidget(qt_area(current_side()), dock)
+        register_dock(dock)
         qconnect(dock.visibilityChanged, _sync_action)
         _view = view
         _dock = dock
@@ -176,18 +179,20 @@ def setup() -> None:
     if _did_setup:
         return
     _did_setup = True
-    action = QAction("Grok pane", mw)
+    action = QAction(MENU_GROK_PANE, mw)
     action.setCheckable(True)
     action.setToolTip(TIP_GROK_PANE_ACTION)
     qconnect(action.triggered, _toggle)
-    mw.form.menuTools.addAction(action)
+    add_tutor_action(action, MENU_GROK_PANE)
     _action = action
 
     import os
 
-    if os.environ.get("GROK_ANKI_SPIKE1_AUTO") == "1" or os.environ.get(
-        "GROK_ANKI_BEAT7_AUTO"
-    ) == "1":
+    if (
+        os.environ.get("GROK_ANKI_SPIKE1_AUTO") == "1"
+        or os.environ.get("GROK_ANKI_BEAT7_AUTO") == "1"
+        or os.environ.get("GROK_ANKI_BEAT8_AUTO") == "1"
+    ):
         from aqt import gui_hooks
 
         def _auto_open() -> None:
@@ -195,7 +200,9 @@ def setup() -> None:
             if dock is not None:
                 dock.setVisible(True)
                 _sync_action(True)
-            dump = os.environ.get("GROK_ANKI_BEAT7_WEB_DUMP")
+            dump = os.environ.get("GROK_ANKI_BEAT8_WEB_DUMP") or os.environ.get(
+                "GROK_ANKI_BEAT7_WEB_DUMP"
+            )
             if dump:
                 try:
                     Path(dump).write_text(

@@ -3,14 +3,20 @@ from __future__ import annotations
 import pytest
 
 from addon.local_agg import (
+    BREAKDOWN_SUBDECK,
     MODE_DECK,
     MODE_LIBRARY,
     CardRow,
     build_deck_report,
     build_report,
     current_deck_name,
+    format_report,
+    deck_children_query,
+    deck_exact_query,
     deck_find_query,
+    list_child_deck_names,
 )
+from addon.report_html import format_report_html
 
 
 def _row(**kw) -> CardRow:
@@ -27,10 +33,16 @@ def _row(**kw) -> CardRow:
 
 
 class FakeSource:
-    def __init__(self, by_query: dict[str, list[CardRow]]) -> None:
+    def __init__(
+        self,
+        by_query: dict[str, list[CardRow]],
+        *,
+        children: dict[str, list[str]] | None = None,
+    ) -> None:
         self.seen: list[str] = []
         self._ids: dict[str, list[int]] = {}
         self._rows: dict[int, CardRow] = {}
+        self._children = children or {}
         n = 1
         for q, rows in by_query.items():
             ids = []
@@ -46,6 +58,9 @@ class FakeSource:
 
     def card_rows(self, ids: list[int]) -> list[CardRow]:
         return [self._rows[i] for i in ids]
+
+    def child_deck_names(self, parent: str) -> list[str]:
+        return list(self._children.get(parent, []))
 
 
 def test_deck_find_query_quotes_name():
@@ -173,3 +188,92 @@ def test_current_deck_name_missing():
 
     with pytest.raises(ValueError, match="no current deck"):
         current_deck_name(Col())
+
+
+def test_deck_children_and_exact_queries():
+    assert deck_children_query("PA") == 'deck:"PA::*"'
+    assert deck_exact_query("PA") == 'deck:"PA" -deck:"PA::*"'
+    assert deck_find_query("PA") == 'deck:"PA"'
+
+
+def test_this_deck_breaks_down_by_subdeck_not_tags_alone():
+    parent_q = deck_exact_query("PA")
+    child_q = deck_exact_query("PA::Radiology")
+    src = FakeSource(
+        {
+            parent_q: [_row(deck_name="PA", tags="Med::TOP200")],
+            child_q: [
+                _row(
+                    deck_name="PA::Radiology",
+                    tags="Med::Endeavor::Cardiovascular",
+                    factor=1800,
+                    lapses=3,
+                    ivl=4,
+                    reps=5,
+                )
+            ],
+            'deck:"PA"': [_row(deck_name="PA")],
+        },
+        children={"PA": ["PA::Radiology"]},
+    )
+    report = build_deck_report(src, "PA")
+    assert report.mode == MODE_DECK
+    assert report.breakdown == BREAKDOWN_SUBDECK
+    assert list_child_deck_names(src, "PA") == ["PA::Radiology"]
+    assert parent_q in src.seen
+    assert child_q in src.seen
+    labels = {c.label for c in report.clusters}
+    assert labels == {"PA", "PA::Radiology"}
+    assert "Med::TOP200" not in labels
+    html = format_report_html(report)
+    assert "<details" in html
+    assert "PA::Radiology" in html
+    assert "Subdecks" in html
+    assert "Library sample" not in html
+    plain = format_report(report)
+    assert "This deck: PA" in plain
+    assert "Subdecks included" in plain
+    assert "Library sample" not in plain
+
+
+def test_anki_col_source_child_deck_names():
+    class Name:
+        def __init__(self, name):
+            self.name = name
+
+    class Col:
+        class decks:
+            @staticmethod
+            def all_names_and_ids():
+                return [
+                    Name("PA"),
+                    Name("PA::Radiology"),
+                    Name("PA::Radiology::Chest"),
+                    Name("Japanese Takoboto N2"),
+                ]
+
+    from addon.local_agg import AnkiColSource
+
+    src = AnkiColSource(Col())
+    kids = src.child_deck_names("PA")
+    assert kids == ["PA::Radiology", "PA::Radiology::Chest"]
+    assert src.child_deck_names("Japanese Takoboto N2") == []
+
+
+def test_this_deck_large_tree_uses_children_wildcard():
+    children = [f"PA::d{i}" for i in range(5)]
+    child_q = deck_children_query("PA")
+    rows = [
+        _row(deck_name=f"PA::d{i}", tags="") for i in range(5)
+    ]
+    src = FakeSource(
+        {
+            deck_exact_query("PA"): [_row(deck_name="PA", tags="")],
+            child_q: rows,
+        },
+        children={"PA": children},
+    )
+    report = build_deck_report(src, "PA", cluster_cap=3)
+    assert report.breakdown == BREAKDOWN_SUBDECK
+    assert child_q in src.seen
+    assert any(c.label.startswith("PA::") for c in report.clusters)

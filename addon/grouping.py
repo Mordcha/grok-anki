@@ -51,13 +51,29 @@ def grouping_key(tags: Sequence[str] | str | None, deck_name: str | None) -> str
 def deck_card_grouping_key(
     tags: Sequence[str] | str | None, deck_name: str | None
 ) -> str:
-    """This-deck clusters: longest tag path with '::', else full deck name, else untagged.
+    """This-deck clusters (no subdeck tree): longest tag path with '::', else full deck name.
 
-    SCHEMA grouping_key still owns Med:: library sample. This path is for an
+    SCHEMA grouping_key still owns Med:: Collection mode. This path is for an
     arbitrary current deck (e.g. Japanese Takoboto N2) that may not use Med::.
+    When the current deck has children, local_agg breaks down by subdeck path
+    instead of this key.
     """
     hier = [t for t in _tags(tags) if "::" in t]
     if hier:
         return max(hier, key=lambda t: (len(t), t))
+    name = str(deck_name or "").strip()
+    return name if name else UNTAGGED
+
+
+def collection_card_grouping_key(
+    tags: Sequence[str] | str | None, deck_name: str | None
+) -> str:
+    """Whole-collection clusters: SCHEMA grouping_key when allowlisted tags exist.
+
+    Else full deck/subdeck path (not deck root). Else untagged. Not a field dump.
+    """
+    matches = [t for t in _tags(tags) if _allowlisted(t)]
+    if matches:
+        return max(matches, key=lambda t: (len(t), t))
     name = str(deck_name or "").strip()
     return name if name else UNTAGGED

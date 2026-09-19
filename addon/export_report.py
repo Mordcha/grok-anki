@@ -17,6 +17,7 @@ from datetime import datetime
 from pathlib import Path
 
 from .local_agg import (
+    BREAKDOWN_SUBDECK,
     MODE_DECK,
     Cluster,
     Report,
@@ -28,6 +29,7 @@ from .local_agg import (
 
 ENV_EXPORT_DIR = "GROK_ANKI_BEAT5_EXPORT_DIR"
 ENV_EXPORT_DIR_BEAT7 = "GROK_ANKI_BEAT7_EXPORT_DIR"
+ENV_EXPORT_DIR_BEAT8 = "GROK_ANKI_BEAT8_EXPORT_DIR"
 FILENAME_PREFIX = "grok-tutor-report"
 EXPORTS_SUBDIR = "grok-anki-exports"
 
@@ -44,7 +46,12 @@ def default_export_dir(*, anki_base: str | Path | None = None) -> Path:
     Interactive: this path + tooltip (no QFileDialog).
     AUTO: GROK_ANKI_BEAT5_EXPORT_DIR wins; no dialog.
     """
-    env = (os.environ.get(ENV_EXPORT_DIR_BEAT7) or os.environ.get(ENV_EXPORT_DIR) or "").strip()
+    env = (
+        os.environ.get(ENV_EXPORT_DIR_BEAT8)
+        or os.environ.get(ENV_EXPORT_DIR_BEAT7)
+        or os.environ.get(ENV_EXPORT_DIR)
+        or ""
+    ).strip()
     if env:
         return Path(env)
     if anki_base:
@@ -65,9 +72,11 @@ def format_export_markdown(report: Report) -> str:
     lines = ["# Grok Tutor report", ""]
     if report.mode == MODE_DECK:
         lines.append(f"This deck: {report.scope}".rstrip())
+        if report.breakdown == BREAKDOWN_SUBDECK:
+            lines.append("Subdecks included")
         lines.append("")
     else:
-        lines.append("Library sample")
+        lines.append("Collection")
         lines.append("")
     signal = has_review_signal(report.clusters)
 

@@ -19,6 +19,10 @@ def test_grok_web_storage_path_arg_wins_over_env(monkeypatch, tmp_path):
     assert grok_web_storage_path(tmp_path / "arg") == tmp_path / "arg" / "grok_anki_web"
 
 
+def test_profile_dirname_unchanged_beat8():
+    assert PROFILE_DIRNAME == "grok_anki_web"
+
+
 def test_default_is_under_anki2_not_oe(monkeypatch, tmp_path):
     monkeypatch.delenv("ANKI_BASE", raising=False)
     monkeypatch.setattr("addon.web_profile.Path.home", lambda: tmp_path)

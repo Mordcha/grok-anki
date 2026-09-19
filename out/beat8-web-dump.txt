@@ -1,0 +1,3 @@
+web_profile=C:\Users\dalli\AppData\Roaming\Anki2\grok_anki_web
+put_back=Put back
+put_back_tip=Re-attach this pane to the Anki window.

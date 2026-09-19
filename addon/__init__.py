@@ -1,5 +1,4 @@
-# Beat 7: Desktop UX + richer report. Library sample vs This deck.
-# Spike 1 Grok pane stays separate (persistent WebEngine profile).
+# Beat 8: Desktop UX polish. Collection + this-deck subdecks. Persistent grok_anki_web.
 # No card HTML / note fields off-box. No collection writes. No OE.
 
 from __future__ import annotations
@@ -10,8 +9,9 @@ except ImportError:
     _mw = None
 
 if _mw is not None:
-    from . import grok_pane, report_panel, sidebar
+    from . import tutor_menu, report_panel, grok_pane, sidebar
 
+    tutor_menu.setup()
     report_panel.setup()
     grok_pane.setup()
     sidebar.setup()

@@ -32,7 +32,9 @@ Beat 6: Desktop live install + Windows Open-in-Grok **PATH_EMBED**. See `out/bea
 
 Beat 5: **Export** on the report dock writes the same quiet report to a local markdown + JSON file. Private; no file dialog (tooltip with path). Default `$ANKI_BASE/grok-anki-exports/`. See `out/beat5-report-export.md`.
 
-Beat 7: Desktop UX + richer report. **Put back** when floating; tooltips; **Open Grok**; refresh timestamp; Export opens the folder; persistent grok.com profile; **Library sample** vs **This deck**; local HTML + charts. Desktop prove later on DESKTOP-L6JF65U. See `out/beat7-ux-report.md`.
+Beat 7: Desktop UX + richer report. **Put back** when floating; tooltips; **Open Grok**; refresh timestamp; Export opens the folder; persistent grok.com profile; Library sample vs **This deck**; local HTML + charts. See `out/beat7-ux-report.md`.
+
+Beat 8: Desktop UX polish. Narrow docks; Tools → **Grok Tutor** submenu; dock left/right prefs; quiet status (no yellow flash); **Collection** (whole collection) + This deck **subdecks**. Persistent `grok_anki_web` unchanged. See `out/beat8-ux.md`.
 
 ## Layout
 
@@ -42,11 +44,14 @@ addon/                  Anki add-on (symlink this folder)
   local_agg.py          in-process allowlisted + this-deck clusters
   sanitizer.py          aggregates-only grok.com prompt
   open_grok.py          embed / external URL / clipboard
-  report_panel.py       Tools → Grok Tutor report + Open Grok + Export
+  report_panel.py       Tools → Grok Tutor → Report + Open Grok + Export
   report_html.py        local QTextBrowser HTML + CSS bars
   export_report.py      local markdown + JSON; reveal in file manager
-  web_profile.py        QWebEngine persistent storage path
-  chrome.py             button labels / tooltips
+  web_profile.py        QWebEngine persistent storage path (`grok_anki_web`)
+  prefs.py              dock side JSON under Anki base (`grok_anki_prefs.json`)
+  chrome.py             button labels / tooltips / Tools submenu spec
+  tutor_menu.py         one Tools → Grok Tutor QMenu
+  dock_chrome.py        min width, side, title-bar Close/Float tooltips
   put_back.py           floating dock re-attach control
   grouping.py / queries.py  vendored from aggregator/
 aggregator/             Spike 3 read-only counts (AnkiConnect)
@@ -60,6 +65,7 @@ out/beat4-report-polish.md
 out/beat5-report-export.md
 out/beat6-desktop-live.md
 out/beat7-ux-report.md
+out/beat8-ux.md
 TRACKER.md              live status + board URLs
 ```
 
@@ -88,7 +94,7 @@ mkdir "%APPDATA%\Anki2\addons21\grok_anki_spike1"
 xcopy /E /I C:\path\to\grok-anki\addon "%APPDATA%\Anki2\addons21\grok_anki_spike1"
 ```
 
-Restart Anki. **Tools → Grok pane** shows or hides the right dock. The dock loads `https://grok.com`. Click again to hide.
+Restart Anki. **Tools → Grok Tutor → Grok pane** shows or hides the dock. The dock loads `https://grok.com`. Click again to hide.
 
 If `QWebEngineView` cannot import or start: menu still exists; Anki shows an 8s tooltip hard-block. There is no other embed. Gate notes: `out/spike1-qwebengine.md`.
 
@@ -112,8 +118,8 @@ python3 -m venv .venv
 
 Same symlink as Spike 1. Restart Anki.
 
-- **Tools → Grok Tutor report** — native dock: Strengths / Weaknesses (+ human labels, local charts). Refresh + Open Grok + Export + Library sample / This deck. Sampling caps at 200 internally; Sample counts hidden unless `GROK_ANKI_SHOW_SAMPLES=1`.
-- **Tools → Grok pane** — still grok.com; independent. Report works if WebEngine fails.
+- **Tools → Grok Tutor → Report** — native dock: Strengths / Weaknesses (+ human labels, local charts). Refresh + Open Grok + Export + Collection / This deck. Sampling caps internally; Sample counts hidden unless `GROK_ANKI_SHOW_SAMPLES=1`.
+- **Tools → Grok Tutor → Grok pane** — still grok.com; independent. Report works if WebEngine fails.
 - Reviewer: thin **Grok card** strip with deck, tag names, ease, interval, lapses (no field text).
 
 Bot smoke expect (new cards): Strengths/Weaknesses show `(no review signal yet)`. With `GROK_ANKI_SHOW_SAMPLES=1`, plumbing lists GrokTutor smoke queries at count=2.
@@ -167,7 +173,7 @@ Same symlink. Restart Anki.
 - **Refresh** always rebuilds and shows `Updated HH:MM:SS` (flash), even if the report did not change. Works on the deck overview.
 - **Export** writes md+json then opens the folder.
 - Grok pane sign-in persists in `$ANKI_BASE/grok_anki_web` (WebEngine profile only; no OE).
-- **Library sample** = old Med:: / schema allowlist. **This deck** = `deck:"current name"` only; clusters by hierarchical tag path else deck name. Tools → **Grok Tutor: this deck**.
+- Beat 7 **Library sample** is **Collection** in Beat 8 (whole-collection scan). **This deck** includes subdecks.
 - Dock body is local HTML: Average ease / Lapses / Interval / Due soon + tier mix and due-soon bars. No chart CDN. Scores stay under the hood.
 
 ```sh
@@ -180,6 +186,30 @@ anki -b "$ANKI_BASE"
 ```
 
 Gate: `out/beat7-ux-report.md`. Desktop live prove is on DESKTOP-L6JF65U (Forge).
+
+## Beat 8 — Desktop UX polish
+
+Same symlink. Restart Anki. Version `0.8.0-beat8`.
+
+- Docks: `setMinimumWidth(200)` on report + Grok pane so the user can drag to ≤ ~25% of a typical main window (Beat 7 was 320/360).
+- **Tools → Grok Tutor** one submenu: Report, Grok pane, This deck, Dock left, Dock right. No sibling top-level Tools entries.
+- Dock side Left/Right persists in `$ANKI_BASE/grok_anki_prefs.json` (default **right**). Not inside `grok_anki_web`.
+- Title-bar Close + Float/undock: short Qt tooltips on `qt_dockwidget_closebutton` / `qt_dockwidget_floatbutton` while docked. Native floating title bars are OS-drawn (see gate).
+- Refresh cue is quiet: `Grok Tutor report · HH:MM:SS` in the dock title / status. **No yellow flash.**
+- **Collection** (was Library sample): whole-collection scheduling sample. Med:: schema grouping when those tags exist; else deck/subdeck path. Caps: `CARD_CAP=200`, `PER_CLUSTER_CAP=80`, `COLLECTION_CARD_CAP=800`, `CLUSTER_CAP=40`. Not a Browser field dump.
+- **This deck** includes subdecks (`deck:"Name"` / `deck:"Name::*"` / child tree). Breakdown by subdeck path when children exist (`<details>` in HTML).
+- Persistent grok.com profile stays `$ANKI_BASE/grok_anki_web` (Beat 7 owner PASS — do not regress).
+
+```sh
+GROK_ANKI_BEAT8_AUTO=1 \
+GROK_ANKI_BEAT8_DUMP=out/beat8-dump.txt \
+GROK_ANKI_BEAT8_PROOF=out/beat8-dock-proof.png \
+GROK_ANKI_BEAT8_WEB_DUMP=out/beat8-web-dump.txt \
+GROK_ANKI_BEAT8_EXPORT_DIR=out/beat8-export \
+anki -b "$ANKI_BASE"
+```
+
+Gate: `out/beat8-ux.md`. Desktop live prove is on DESKTOP-L6JF65U (Forge).
 
 ## Rules
 

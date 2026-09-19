@@ -46,3 +46,15 @@ out/*
 !out/beat7-deck-proof.png
 !out/beat7-deck-dump.txt
 !out/beat7-export-sample.md
+
+!out/beat8-*.md
+!out/beat8-gui-proof.png
+!out/beat8-dock-proof.png
+!out/beat8-float-proof.png
+!out/beat8-dump.txt
+!out/beat8-web-dump.txt
+!out/beat8-export/
+!out/beat8-export/**
+!out/beat8-deck-proof.png
+!out/beat8-deck-dump.txt
+!out/beat8-side-proof.png

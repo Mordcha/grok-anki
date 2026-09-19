@@ -12,12 +12,25 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Protocol
 
-from .grouping import deck_card_grouping_key, grouping_key
+from .grouping import collection_card_grouping_key, deck_card_grouping_key, grouping_key
 from .queries import sample_queries
 
+# Caps (scheduling samples only — never note fields / card HTML).
+# CARD_CAP: per-query sample for allowlisted build_report + single-deck scan.
+# PER_CLUSTER_CAP: rows per subdeck / cluster when iterating children.
+# COLLECTION_CARD_CAP: total card ids for a whole-collection scan.
+# CLUSTER_CAP: max clusters shown (largest / weakest kept).
 CARD_CAP = 200
+PER_CLUSTER_CAP = 80
+COLLECTION_CARD_CAP = 800
+CLUSTER_CAP = 40
 MODE_LIBRARY = "library"
+MODE_COLLECTION = "collection"
 MODE_DECK = "deck"
+BREAKDOWN_SUBDECK = "subdeck"
+BREAKDOWN_SCHEMA = "schema"
+BREAKDOWN_DECK = "deck"
+COLLECTION_SCAN_QUERY = "collection"
 # anki.consts: QUEUE_TYPE_LRN=1, REV=2, DAY_LEARN_RELEARN=3
 DUEISH_QUEUES = frozenset({1, 2, 3})
 # due is collection-relative day only for review / day-learn. Learn (1) is unix ts.
@@ -68,17 +81,14 @@ class Report:
     weaknesses: list[Cluster]
     mode: str = MODE_LIBRARY
     scope: str = ""
+    breakdown: str = ""
 
 
 def allowlisted_queries() -> frozenset[str]:
     return frozenset(sample_queries())
 
 
-def deck_find_query(deck_name: str) -> str:
-    """Browser-equivalent deck-scoped query for the current deck only.
-
-    Always `deck:"Name"`. Not a free-form search. Refuses empty / * / quotes.
-    """
+def _valid_deck_name(deck_name: str) -> str:
     name = (deck_name or "").strip()
     if not name:
         raise ValueError("empty deck name refused")
@@ -86,7 +96,47 @@ def deck_find_query(deck_name: str) -> str:
         raise ValueError(f"refusing broad deck name: {name!r}")
     if '"' in name or "\n" in name or "\r" in name:
         raise ValueError("refusing deck name with quotes or newlines")
-    return f'deck:"{name}"'
+    return name
+
+
+def deck_find_query(deck_name: str) -> str:
+    """Browser-equivalent deck-scoped query. Anki `deck:"Name"` includes subdecks.
+
+    Not a free-form search. Refuses empty / * / quotes.
+    """
+    return f'deck:"{_valid_deck_name(deck_name)}"'
+
+
+def deck_children_query(deck_name: str) -> str:
+    """Cards in subdecks of Name only (`deck:"Name::*"`)."""
+    return f'deck:"{_valid_deck_name(deck_name)}::*"'
+
+
+def deck_exact_query(deck_name: str) -> str:
+    """Cards in Name but not its subdecks."""
+    name = _valid_deck_name(deck_name)
+    return f'deck:"{name}" -deck:"{name}::*"'
+
+
+def list_child_deck_names(source: CardSource, parent: str) -> list[str]:
+    """Descendant deck names (`Parent::…`). Empty if the source has no tree."""
+    name = (parent or "").strip()
+    if not name:
+        return []
+    fn = getattr(source, "child_deck_names", None)
+    if not callable(fn):
+        return []
+    try:
+        raw = fn(name)
+    except Exception:
+        return []
+    prefix = name + "::"
+    out: list[str] = []
+    for item in raw or []:
+        s = str(item).strip()
+        if s.startswith(prefix):
+            out.append(s)
+    return sorted(set(out))
 
 
 def current_deck_name(col: object) -> str:
@@ -335,39 +385,144 @@ def build_report(
     )
 
 
+def _error_cluster(query: str, label: str, exc: BaseException) -> Cluster:
+    return Cluster(
+        query=query,
+        label=label,
+        count=0,
+        sampled=0,
+        dueish=0,
+        mean_ease=0.0,
+        mean_lapses=0.0,
+        mean_interval=0.0,
+        error=type(exc).__name__,
+    )
+
+
+def _query_cluster(
+    source: CardSource,
+    query: str,
+    label: str,
+    *,
+    today: int | None,
+    cap: int,
+) -> Cluster:
+    try:
+        ids = list(source.find_cards(query))
+    except Exception as exc:
+        return _error_cluster(query, label, exc)
+    count = len(ids)
+    sample_ids = ids[:cap]
+    rows = list(source.card_rows(sample_ids)) if sample_ids else []
+    return cluster_from_rows(query, count, rows, today=today, label=label)
+
+
+def _cap_clusters(clusters: Sequence[Cluster], limit: int = CLUSTER_CAP) -> list[Cluster]:
+    items = [c for c in clusters if c.count > 0 or c.error]
+    if len(items) <= limit:
+        return list(items)
+    ranked = sorted(
+        items,
+        key=lambda c: (weakness_score(c), c.count, c.label),
+        reverse=True,
+    )
+    return ranked[:limit]
+
+
+def _clusters_from_grouped_rows(
+    query: str,
+    groups: dict[str, list[CardRow]],
+    *,
+    today: int | None,
+    per_cluster_cap: int,
+) -> list[Cluster]:
+    clusters: list[Cluster] = []
+    for key in sorted(groups):
+        grows = groups[key]
+        sample = grows[:per_cluster_cap]
+        clusters.append(
+            cluster_from_rows(query, len(grows), sample, today=today, label=key)
+        )
+    return clusters
+
+
 def build_deck_report(
     source: CardSource,
     deck_name: str,
     *,
     cap: int = CARD_CAP,
+    per_cluster_cap: int = PER_CLUSTER_CAP,
+    cluster_cap: int = CLUSTER_CAP,
 ) -> Report:
-    """Clusters from one current deck. Query is only `deck:\"Name\"`.
+    """Current deck including subdecks. Scheduling attrs only.
 
-    Group by hierarchical tag path if present, else the deck name.
-    Scheduling attrs only. Library sample allowlist is not used here.
+    No children: `deck:"Name"` (Anki includes nested) grouped by hierarchical
+    tag path else deck name.
+    Children: parent exact + each child (or `deck:"Name::*"` when the tree is
+    large), labeled by subdeck path. Tag clustering alone is not used then.
     """
-    q = deck_find_query(deck_name)
+    scope = deck_name.strip()
     today = _source_today(source)
+    children = list_child_deck_names(source, scope)
+    if children:
+        clusters: list[Cluster] = []
+        parent_q = deck_exact_query(scope)
+        clusters.append(
+            _query_cluster(
+                source, parent_q, scope, today=today, cap=per_cluster_cap
+            )
+        )
+        if len(children) <= cluster_cap:
+            for child in children:
+                cq = deck_exact_query(child)
+                clusters.append(
+                    _query_cluster(
+                        source, cq, child, today=today, cap=per_cluster_cap
+                    )
+                )
+        else:
+            child_q = deck_children_query(scope)
+            try:
+                ids = list(source.find_cards(child_q))
+            except Exception as exc:
+                clusters.append(_error_cluster(child_q, scope + "::*", exc))
+            else:
+                rows = list(source.card_rows(ids[: COLLECTION_CARD_CAP]))
+                groups: dict[str, list[CardRow]] = {}
+                for r in rows:
+                    key = (r.deck_name or "").strip() or child_q
+                    groups.setdefault(key, []).append(r)
+                clusters.extend(
+                    _clusters_from_grouped_rows(
+                        child_q,
+                        groups,
+                        today=today,
+                        per_cluster_cap=per_cluster_cap,
+                    )
+                )
+        clusters = [c for c in clusters if c.count > 0 or c.error]
+        clusters = _cap_clusters(clusters, cluster_cap)
+        strengths, weaknesses = rank_clusters(clusters)
+        return Report(
+            clusters=clusters,
+            strengths=strengths,
+            weaknesses=weaknesses,
+            mode=MODE_DECK,
+            scope=scope,
+            breakdown=BREAKDOWN_SUBDECK,
+        )
+
+    q = deck_find_query(scope)
     try:
         ids = list(source.find_cards(q))
     except Exception as exc:
-        err = Cluster(
-            query=q,
-            label=deck_name.strip(),
-            count=0,
-            sampled=0,
-            dueish=0,
-            mean_ease=0.0,
-            mean_lapses=0.0,
-            mean_interval=0.0,
-            error=type(exc).__name__,
-        )
+        err = _error_cluster(q, scope, exc)
         return Report(
             clusters=[err],
             strengths=[],
             weaknesses=[],
             mode=MODE_DECK,
-            scope=deck_name.strip(),
+            scope=scope,
         )
     count = len(ids)
     sample_ids = ids[:cap]
@@ -379,21 +534,98 @@ def build_deck_report(
     clusters: list[Cluster] = []
     if not groups:
         clusters.append(
-            cluster_from_rows(q, count, [], today=today, label=deck_name.strip())
+            cluster_from_rows(q, count, [], today=today, label=scope)
         )
     else:
-        for key in sorted(groups):
-            grows = groups[key]
-            clusters.append(
-                cluster_from_rows(q, len(grows), grows, today=today, label=key)
-            )
+        clusters = _clusters_from_grouped_rows(
+            q, groups, today=today, per_cluster_cap=cap
+        )
     strengths, weaknesses = rank_clusters(clusters)
     return Report(
         clusters=clusters,
         strengths=strengths,
         weaknesses=weaknesses,
         mode=MODE_DECK,
-        scope=deck_name.strip(),
+        scope=scope,
+    )
+
+
+def build_collection_report(
+    source: CardSource,
+    *,
+    cap: int = COLLECTION_CARD_CAP,
+    per_cluster_cap: int = PER_CLUSTER_CAP,
+    cluster_cap: int = CLUSTER_CAP,
+) -> Report:
+    """Whole-collection scheduling sample. Not a Browser dump of fields.
+
+    Group: SCHEMA `collection_card_grouping_key` (Med:: / allowlisted tags)
+    else full deck/subdeck path. Caps: COLLECTION_CARD_CAP ids, PER_CLUSTER_CAP
+    rows/cluster, CLUSTER_CAP clusters.
+    """
+    today = _source_today(source)
+    n = max(0, min(int(cap), COLLECTION_CARD_CAP))
+    getter = getattr(source, "collection_card_ids", None)
+    if not callable(getter):
+        err = Cluster(
+            query=COLLECTION_SCAN_QUERY,
+            label="Collection",
+            count=0,
+            sampled=0,
+            dueish=0,
+            mean_ease=0.0,
+            mean_lapses=0.0,
+            mean_interval=0.0,
+            error="NotImplementedError",
+        )
+        return Report(
+            clusters=[err],
+            strengths=[],
+            weaknesses=[],
+            mode=MODE_COLLECTION,
+            scope="",
+            breakdown=BREAKDOWN_SCHEMA,
+        )
+    try:
+        ids = list(getter(n))[:n]
+    except Exception as exc:
+        err = _error_cluster(COLLECTION_SCAN_QUERY, "Collection", exc)
+        return Report(
+            clusters=[err],
+            strengths=[],
+            weaknesses=[],
+            mode=MODE_COLLECTION,
+            scope="",
+            breakdown=BREAKDOWN_SCHEMA,
+        )
+    rows = list(source.card_rows(ids)) if ids else []
+    groups: dict[str, list[CardRow]] = {}
+    used_schema = False
+    for r in rows:
+        key = collection_card_grouping_key(r.tags, r.deck_name)
+        if key.startswith("Med::") or key.startswith("UG::") or key.startswith(
+            "linguistics::"
+        ) or key.startswith("CNC::"):
+            used_schema = True
+        groups.setdefault(key, []).append(r)
+    clusters = _clusters_from_grouped_rows(
+        COLLECTION_SCAN_QUERY,
+        groups,
+        today=today,
+        per_cluster_cap=per_cluster_cap,
+    )
+    clusters = _cap_clusters(clusters, cluster_cap)
+    strengths, weaknesses = rank_clusters(clusters)
+    breakdown = BREAKDOWN_SCHEMA if used_schema else BREAKDOWN_DECK
+    if not clusters:
+        breakdown = BREAKDOWN_SCHEMA
+    return Report(
+        clusters=clusters,
+        strengths=strengths,
+        weaknesses=weaknesses,
+        mode=MODE_COLLECTION,
+        scope="",
+        breakdown=breakdown,
     )
 
 
@@ -432,6 +664,14 @@ def format_cluster_debug(cluster: Cluster) -> str:
 
 def format_report(report: Report) -> str:
     lines = ["Grok Tutor report", ""]
+    if report.mode == MODE_DECK:
+        lines.append(f"This deck: {report.scope}".rstrip())
+        if report.breakdown == BREAKDOWN_SUBDECK:
+            lines.append("Subdecks included")
+        lines.append("")
+    else:
+        lines.append("Collection")
+        lines.append("")
     signal = has_review_signal(report.clusters)
 
     lines.append("Strengths")
@@ -495,6 +735,73 @@ def format_card_meta(
     return "\n".join(lines)
 
 
+def _col_child_deck_names(col: object, parent: str) -> list[str]:
+    """Descendant names under parent from col.decks. Never reads notes."""
+    name = (parent or "").strip()
+    if not name:
+        return []
+    prefix = name + "::"
+    names = _col_all_deck_names(col)
+    return sorted({n for n in names if n.startswith(prefix)})
+
+
+def _col_all_deck_names(col: object) -> list[str]:
+    decks = getattr(col, "decks", None)
+    if decks is None:
+        return []
+    out: list[str] = []
+    fn = getattr(decks, "all_names_and_ids", None)
+    if callable(fn):
+        try:
+            items = fn()
+        except Exception:
+            items = None
+        if items:
+            for item in items:
+                label = getattr(item, "name", None)
+                if isinstance(label, str) and label.strip():
+                    out.append(label.strip())
+                    continue
+                if isinstance(item, (tuple, list)) and len(item) >= 2:
+                    a, b = item[0], item[1]
+                    if isinstance(b, str) and b.strip():
+                        out.append(b.strip())
+                    elif isinstance(a, str) and a.strip():
+                        out.append(a.strip())
+            if out:
+                return out
+    for attr in ("all_names", "allNames"):
+        fn = getattr(decks, attr, None)
+        if not callable(fn):
+            continue
+        try:
+            names = fn()
+        except TypeError:
+            try:
+                names = fn(False)
+            except Exception:
+                continue
+        except Exception:
+            continue
+        return [str(n).strip() for n in names if str(n).strip()]
+    fn = getattr(decks, "all", None)
+    if callable(fn):
+        try:
+            raw = fn()
+        except Exception:
+            raw = None
+        if isinstance(raw, dict):
+            for v in raw.values():
+                if isinstance(v, dict):
+                    label = v.get("name")
+                    if isinstance(label, str) and label.strip():
+                        out.append(label.strip())
+                elif isinstance(v, str) and v.strip():
+                    out.append(v.strip())
+            return out
+    return out
+
+
 class AnkiColSource:
     """mw.col adapter. Public card + tags-column only. No note fields."""
 
@@ -506,6 +813,36 @@ class AnkiColSource:
         if not q or q in {"*", "deck:*"}:
             raise ValueError(f"refusing broad/empty find_cards query: {query!r}")
         return list(self.col.find_cards(q))  # type: ignore[attr-defined]
+
+    def collection_card_ids(self, cap: int) -> list[int]:
+        """Capped card id sample. Scheduling ORDER BY only. Never flds/sfld."""
+        n = max(0, min(int(cap), COLLECTION_CARD_CAP))
+        if n <= 0:
+            return []
+        db = getattr(self.col, "db", None)
+        if db is None:
+            return []
+        sql_ranked = f"select id from cards order by lapses desc, ivl asc limit {n}"
+        sql_plain = f"select id from cards limit {n}"
+        try:
+            raw = db.list(sql_ranked)
+        except Exception:
+            try:
+                raw = db.list(sql_plain)
+            except Exception:
+                return []
+        out: list[int] = []
+        for item in raw or []:
+            try:
+                out.append(int(item))
+            except (TypeError, ValueError):
+                continue
+            if len(out) >= n:
+                break
+        return out
+
+    def child_deck_names(self, parent: str) -> list[str]:
+        return _col_child_deck_names(self.col, parent)
 
     def collection_today(self) -> int | None:
         """col.sched.today if it is a collection-relative day int; else None."""

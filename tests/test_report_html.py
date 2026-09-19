@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from addon.local_agg import (
+    BREAKDOWN_SUBDECK,
     MODE_DECK,
     CardRow,
     Cluster,
@@ -112,9 +113,10 @@ def test_html_charts_tier_mix_and_due_load():
     assert "https://" not in html.lower()
 
 
-def test_html_library_vs_this_deck_scope():
+def test_html_collection_vs_this_deck_scope():
     lib = format_report_html(_pair_report())
-    assert "Library sample" in lib
+    assert "Collection" in lib
+    assert "Library sample" not in lib
     deck = Report(
         clusters=_pair_report().clusters,
         strengths=_pair_report().strengths,
@@ -126,6 +128,39 @@ def test_html_library_vs_this_deck_scope():
     assert "This deck:" in html
     assert "Japanese Takoboto N2" in html
     assert "Library sample" not in html
+    assert "<b>Collection</b>" not in html
+
+
+def test_html_subdeck_details_sections():
+    c_parent = cluster_from_rows(
+        'deck:"PA" -deck:"PA::*"',
+        2,
+        [_row(deck_name="PA", tags="Med::TOP200")] * 2,
+        label="PA",
+    )
+    c_child = cluster_from_rows(
+        'deck:"PA::Radiology" -deck:"PA::Radiology::*"',
+        3,
+        [_row(deck_name="PA::Radiology", factor=1800, lapses=3, ivl=4, reps=5)] * 3,
+        label="PA::Radiology",
+    )
+    report = Report(
+        clusters=[c_parent, c_child],
+        strengths=[c_parent],
+        weaknesses=[c_child],
+        mode=MODE_DECK,
+        scope="PA",
+        breakdown=BREAKDOWN_SUBDECK,
+    )
+    html = format_report_html(report)
+    assert "<details" in html
+    assert "<summary>" in html
+    assert "Subdecks" in html
+    assert "PA::Radiology" in html
+    assert "includes subdecks" in html
+    assert "Library sample" not in html
+    assert "query=" not in html
+    assert not html_looks_like_field_leak(html)
 
 
 def test_html_escapes_label_no_field_tag():

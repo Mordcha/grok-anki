@@ -1,4 +1,9 @@
-from aggregator.grouping import UNTAGGED, deck_card_grouping_key, grouping_key
+from aggregator.grouping import (
+    UNTAGGED,
+    collection_card_grouping_key,
+    deck_card_grouping_key,
+    grouping_key,
+)
 
 
 def test_longest_med_tag_wins():
@@ -85,3 +90,14 @@ def test_deck_card_grouping_uses_any_hierarchical_tag():
     assert deck_card_grouping_key(["grok-smoke"], "GrokTutor::_smoke") == "GrokTutor::_smoke"
     assert deck_card_grouping_key([], "Japanese Takoboto N2") == "Japanese Takoboto N2"
     assert deck_card_grouping_key([], "") == UNTAGGED
+
+
+def test_collection_card_grouping_schema_then_full_deck_path():
+    assert (
+        collection_card_grouping_key(["Med::TOP200"], "PA::Radiology::Chest")
+        == "Med::TOP200"
+    )
+    assert collection_card_grouping_key([], "Japanese::N2::ch1") == "Japanese::N2::ch1"
+    assert grouping_key([], "Japanese::N2::ch1") == "Japanese"
+    assert collection_card_grouping_key(["medicine::cardio"], "PA::x") == "PA::x"
+    assert collection_card_grouping_key([], "") == UNTAGGED
