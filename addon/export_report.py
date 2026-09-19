@@ -9,11 +9,15 @@ from __future__ import annotations
 
 import json
 import os
+import subprocess
+import sys
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
 from .local_agg import (
+    MODE_DECK,
     Cluster,
     Report,
     cluster_tier,
@@ -23,6 +27,7 @@ from .local_agg import (
 )
 
 ENV_EXPORT_DIR = "GROK_ANKI_BEAT5_EXPORT_DIR"
+ENV_EXPORT_DIR_BEAT7 = "GROK_ANKI_BEAT7_EXPORT_DIR"
 FILENAME_PREFIX = "grok-tutor-report"
 EXPORTS_SUBDIR = "grok-anki-exports"
 
@@ -39,7 +44,7 @@ def default_export_dir(*, anki_base: str | Path | None = None) -> Path:
     Interactive: this path + tooltip (no QFileDialog).
     AUTO: GROK_ANKI_BEAT5_EXPORT_DIR wins; no dialog.
     """
-    env = (os.environ.get(ENV_EXPORT_DIR) or "").strip()
+    env = (os.environ.get(ENV_EXPORT_DIR_BEAT7) or os.environ.get(ENV_EXPORT_DIR) or "").strip()
     if env:
         return Path(env)
     if anki_base:
@@ -58,6 +63,12 @@ def timestamped_stem(now: datetime | None = None) -> str:
 def format_export_markdown(report: Report) -> str:
     """Always quiet. No Sample counts, no query=, no n=sampled/count."""
     lines = ["# Grok Tutor report", ""]
+    if report.mode == MODE_DECK:
+        lines.append(f"This deck: {report.scope}".rstrip())
+        lines.append("")
+    else:
+        lines.append("Library sample")
+        lines.append("")
     signal = has_review_signal(report.clusters)
 
     def _section(title: str, clusters: list[Cluster]) -> None:
@@ -105,11 +116,42 @@ def cluster_record(cluster: Cluster) -> dict[str, object]:
 def report_record(report: Report) -> dict[str, object]:
     return {
         "title": "Grok Tutor report",
+        "mode": report.mode,
+        "scope": report.scope,
         "has_review_signal": has_review_signal(report.clusters),
         "strengths": [cluster_record(c) for c in report.strengths],
         "weaknesses": [cluster_record(c) for c in report.weaknesses],
         "clusters": [cluster_record(c) for c in report.clusters],
     }
+
+
+def reveal_in_file_manager(
+    path: str | Path,
+    *,
+    platform: str | None = None,
+    runner: Callable[..., object] | None = None,
+    startfile: Callable[[str], object] | None = None,
+) -> list[str]:
+    """Open the saved file in Explorer (Windows) or the folder (Linux).
+
+    Windows: `explorer /select,<file>`. Fallback `os.startfile` on the folder.
+    Linux: `xdg-open` the parent directory. Returns argv (tests mock runner).
+    """
+    p = Path(path)
+    plat = platform if platform is not None else sys.platform
+    run = runner if runner is not None else subprocess.Popen
+    if plat == "win32":
+        cmd = ["explorer", f"/select,{p}"]
+        try:
+            run(cmd)
+        except Exception:
+            sf = startfile if startfile is not None else getattr(os, "startfile", None)
+            if callable(sf):
+                sf(str(p.parent))
+        return cmd
+    cmd = ["xdg-open", str(p.parent)]
+    run(cmd)
+    return cmd
 
 
 def export_markdown(report: Report, path: str | Path) -> Path:

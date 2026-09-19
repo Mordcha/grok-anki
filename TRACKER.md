@@ -21,5 +21,6 @@
 | **Beat 4** | **Landed in-repo** (2026-09-18). Report polish: composite cluster score (ease/lapses/ivl/due_load/overdue/reps), quiet dock (no Sample counts / query= / n=sampled/count). Gate: `out/beat4-report-polish.md`. |
 | **Beat 5** | **Landed in-repo** (2026-09-18). Report file export: dock **Export** writes quiet md+json (labels + scheduling aggregates only). No QFileDialog; default `$ANKI_BASE/grok-anki-exports/` (else `~/Documents/GrokTutor/`). Dock tiers proof: `out/beat5-dock-proof.png`. Gate: `out/beat5-report-export.md`. |
 | **Beat 6** | **Prove Ship** (2026-09-18). Desktop DESKTOP-L6JF65U live install + Open-in-Grok **PATH_EMBED**. Real Med:: dock weak/watch. Gate: `out/beat6-desktop-live.md`. Prove-only (no code patch). |
+| **Beat 7** | **Landed in-repo** (2026-09-18). Desktop UX + richer report. Put back, tooltips, Open Grok, refresh cue, export reveals folder, persistent WebEngine profile, This deck vs Library sample, local HTML+charts. Bot tests PASS. Desktop prove later on DESKTOP-L6JF65U. Gate: `out/beat7-ux-report.md`. |
 | Spike 4 | not this beat |
-| Last change | 2026-09-18 Beat 6 Desktop live + PATH_EMBED |
+| Last change | 2026-09-18 Beat 7 Desktop UX + richer report |

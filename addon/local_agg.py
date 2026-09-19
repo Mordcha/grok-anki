@@ -12,10 +12,12 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Protocol
 
-from .grouping import grouping_key
+from .grouping import deck_card_grouping_key, grouping_key
 from .queries import sample_queries
 
 CARD_CAP = 200
+MODE_LIBRARY = "library"
+MODE_DECK = "deck"
 # anki.consts: QUEUE_TYPE_LRN=1, REV=2, DAY_LEARN_RELEARN=3
 DUEISH_QUEUES = frozenset({1, 2, 3})
 # due is collection-relative day only for review / day-learn. Learn (1) is unix ts.
@@ -64,10 +66,65 @@ class Report:
     clusters: list[Cluster]
     strengths: list[Cluster]
     weaknesses: list[Cluster]
+    mode: str = MODE_LIBRARY
+    scope: str = ""
 
 
 def allowlisted_queries() -> frozenset[str]:
     return frozenset(sample_queries())
+
+
+def deck_find_query(deck_name: str) -> str:
+    """Browser-equivalent deck-scoped query for the current deck only.
+
+    Always `deck:"Name"`. Not a free-form search. Refuses empty / * / quotes.
+    """
+    name = (deck_name or "").strip()
+    if not name:
+        raise ValueError("empty deck name refused")
+    if name in {"*", "deck:*"} or name.startswith("*"):
+        raise ValueError(f"refusing broad deck name: {name!r}")
+    if '"' in name or "\n" in name or "\r" in name:
+        raise ValueError("refusing deck name with quotes or newlines")
+    return f'deck:"{name}"'
+
+
+def current_deck_name(col: object) -> str:
+    """mw.col.decks.current() / selected name. Raises if missing."""
+    decks = getattr(col, "decks", None)
+    if decks is None:
+        raise ValueError("no current deck")
+    for attr in ("get_current_name", "current_name"):
+        fn = getattr(decks, attr, None)
+        if callable(fn):
+            try:
+                name = fn()
+            except Exception:
+                name = None
+            if isinstance(name, str) and name.strip():
+                return name.strip()
+    current = getattr(decks, "current", None)
+    if callable(current):
+        try:
+            info = current()
+        except Exception:
+            info = None
+        if isinstance(info, dict):
+            name = info.get("name")
+            if isinstance(name, str) and name.strip():
+                return name.strip()
+        if isinstance(info, str) and info.strip():
+            return info.strip()
+    selected = getattr(decks, "selected", None)
+    name_fn = getattr(decks, "name", None)
+    if callable(selected) and callable(name_fn):
+        try:
+            name = name_fn(selected())
+        except Exception:
+            name = None
+        if isinstance(name, str) and name.strip():
+            return name.strip()
+    raise ValueError("no current deck")
 
 
 def query_tag(query: str) -> str:
@@ -127,6 +184,7 @@ def cluster_from_rows(
     rows: Sequence[CardRow],
     *,
     today: int | None = None,
+    label: str | None = None,
 ) -> Cluster:
     sampled = len(rows)
     dueish = sum(1 for r in rows if r.queue in DUEISH_QUEUES)
@@ -134,7 +192,7 @@ def cluster_from_rows(
     overdue_frac = (_overdue_count(rows, today) / sampled) if sampled else 0.0
     return Cluster(
         query=query,
-        label=_label(query, rows),
+        label=label if label is not None else _label(query, rows),
         count=count,
         sampled=sampled,
         dueish=dueish,
@@ -268,7 +326,75 @@ def build_report(
         rows = list(source.card_rows(sample_ids)) if sample_ids else []
         clusters.append(cluster_from_rows(q, count, rows, today=today))
     strengths, weaknesses = rank_clusters(clusters)
-    return Report(clusters=clusters, strengths=strengths, weaknesses=weaknesses)
+    return Report(
+        clusters=clusters,
+        strengths=strengths,
+        weaknesses=weaknesses,
+        mode=MODE_LIBRARY,
+        scope="",
+    )
+
+
+def build_deck_report(
+    source: CardSource,
+    deck_name: str,
+    *,
+    cap: int = CARD_CAP,
+) -> Report:
+    """Clusters from one current deck. Query is only `deck:\"Name\"`.
+
+    Group by hierarchical tag path if present, else the deck name.
+    Scheduling attrs only. Library sample allowlist is not used here.
+    """
+    q = deck_find_query(deck_name)
+    today = _source_today(source)
+    try:
+        ids = list(source.find_cards(q))
+    except Exception as exc:
+        err = Cluster(
+            query=q,
+            label=deck_name.strip(),
+            count=0,
+            sampled=0,
+            dueish=0,
+            mean_ease=0.0,
+            mean_lapses=0.0,
+            mean_interval=0.0,
+            error=type(exc).__name__,
+        )
+        return Report(
+            clusters=[err],
+            strengths=[],
+            weaknesses=[],
+            mode=MODE_DECK,
+            scope=deck_name.strip(),
+        )
+    count = len(ids)
+    sample_ids = ids[:cap]
+    rows = list(source.card_rows(sample_ids)) if sample_ids else []
+    groups: dict[str, list[CardRow]] = {}
+    for r in rows:
+        key = deck_card_grouping_key(r.tags, r.deck_name)
+        groups.setdefault(key, []).append(r)
+    clusters: list[Cluster] = []
+    if not groups:
+        clusters.append(
+            cluster_from_rows(q, count, [], today=today, label=deck_name.strip())
+        )
+    else:
+        for key in sorted(groups):
+            grows = groups[key]
+            clusters.append(
+                cluster_from_rows(q, len(grows), grows, today=today, label=key)
+            )
+    strengths, weaknesses = rank_clusters(clusters)
+    return Report(
+        clusters=clusters,
+        strengths=strengths,
+        weaknesses=weaknesses,
+        mode=MODE_DECK,
+        scope=deck_name.strip(),
+    )
 
 
 def format_cluster_line(cluster: Cluster) -> str:
@@ -277,15 +403,15 @@ def format_cluster_line(cluster: Cluster) -> str:
         return f"{cluster.label}  error={cluster.error}"
     bits = [
         cluster.label,
-        f"ease {cluster.mean_ease:.0f}",
-        f"lapses {cluster.mean_lapses:.2f}",
-        f"ivl {cluster.mean_interval:.0f}d",
-        f"due {cluster.due_load:.0%}",
+        f"Average ease {cluster.mean_ease:.0f}",
+        f"Lapses {cluster.mean_lapses:.2f}",
+        f"Interval {cluster.mean_interval:.0f}d",
+        f"Due soon {cluster.due_load:.0%}",
     ]
     if cluster.mean_reps > 0:
-        bits.append(f"reps {cluster.mean_reps:.1f}")
+        bits.append(f"Reviews {cluster.mean_reps:.1f}")
     if cluster.overdue_frac > 0:
-        bits.append(f"overdue {cluster.overdue_frac:.0%}")
+        bits.append(f"Overdue {cluster.overdue_frac:.0%}")
     bits.append(cluster_tier(cluster))
     return "  ".join(bits)
 

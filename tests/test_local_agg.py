@@ -307,11 +307,11 @@ def test_format_cluster_line_has_no_plumbing():
     assert "n=" not in line
     assert "sampled" not in line
     assert "cards evaluated" not in line
-    assert "ease 250" in line
-    assert "lapses 0.00" in line
-    assert "ivl 10d" in line
-    assert "due 100%" in line
-    assert "reps 3.0" in line
+    assert "Average ease 250" in line
+    assert "Lapses 0.00" in line
+    assert "Interval 10d" in line
+    assert "Due soon 100%" in line
+    assert "Reviews 3.0" in line
     assert line.endswith("strong") or " strong" in line or line.endswith("watch")
 
 

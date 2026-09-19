@@ -1,6 +1,6 @@
-# Beat 5: local report file export (md+json). Quiet dock unchanged.
-# Spike 1 Grok pane stays separate. No card HTML / note fields off-box.
-# No collection writes. No OE.
+# Beat 7: Desktop UX + richer report. Library sample vs This deck.
+# Spike 1 Grok pane stays separate (persistent WebEngine profile).
+# No card HTML / note fields off-box. No collection writes. No OE.
 
 from __future__ import annotations
 

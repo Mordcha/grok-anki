@@ -1,11 +1,27 @@
 # Spike 1 shell: toggleable QWebEngineView loading https://grok.com.
 # Isolated so a WebEngine failure cannot block the local report.
+# Beat 7: persistent QWebEngineProfile under Anki data / grok_anki_web.
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from aqt import mw
-from aqt.qt import QAction, QDockWidget, Qt, QUrl, qconnect
+from aqt.qt import (
+    QAction,
+    QDockWidget,
+    QHBoxLayout,
+    Qt,
+    QUrl,
+    QVBoxLayout,
+    QWidget,
+    qconnect,
+)
 from aqt.utils import tooltip
+
+from .chrome import BTN_PUT_BACK, GROK_DOCK_TITLE, TIP_GROK_PANE_ACTION, TIP_PUT_BACK
+from .put_back import make_put_back_button
+from .web_profile import grok_web_storage_path
 
 GROK_URL = "https://grok.com"
 BLOCK = (
@@ -18,7 +34,16 @@ try:
 except ImportError:
     QWebEngineView = None
 
+try:
+    from aqt.qt import QWebEnginePage, QWebEngineProfile
+except ImportError:
+    QWebEnginePage = None
+    QWebEngineProfile = None
+
 _dock: QDockWidget | None = None
+_view = None
+_profile = None
+_page = None
 _action: QAction | None = None
 _did_setup = False
 
@@ -32,26 +57,89 @@ def _sync_action(visible: bool) -> None:
         _action.setChecked(visible)
 
 
+def _anki_base() -> Path | None:
+    pm = getattr(mw, "pm", None)
+    base = getattr(pm, "base", None)
+    if not base:
+        return None
+    return Path(base)
+
+
+def _force_persistent_cookies(profile) -> None:
+    try:
+        policy = QWebEngineProfile.PersistentCookiesPolicy.ForcePersistentCookies
+        profile.setPersistentCookiesPolicy(policy)
+        return
+    except Exception:
+        pass
+    try:
+        profile.setPersistentCookiesPolicy(
+            QWebEngineProfile.ForcePersistentCookies  # type: ignore[attr-defined]
+        )
+    except Exception:
+        pass
+
+
+def _make_view():
+    """QWebEngineView with a named persistent profile. Cookies stay in-tree."""
+    global _profile, _page
+    view = QWebEngineView(mw)
+    try:
+        storage = grok_web_storage_path(_anki_base())
+        storage.mkdir(parents=True, exist_ok=True)
+        if QWebEngineProfile is None or QWebEnginePage is None:
+            view.setUrl(QUrl(GROK_URL))
+            return view
+        profile = QWebEngineProfile("grok_anki", mw)
+        profile.setPersistentStoragePath(str(storage))
+        try:
+            profile.setCachePath(str(storage / "cache"))
+        except Exception:
+            pass
+        _force_persistent_cookies(profile)
+        page = QWebEnginePage(profile, view)
+        view.setPage(page)
+        _profile = profile
+        _page = page
+    except Exception:
+        pass
+    view.setUrl(QUrl(GROK_URL))
+    return view
+
+
 def _ensure_dock() -> QDockWidget | None:
-    global _dock
+    global _dock, _view
     if _dock is not None:
         return _dock
     if QWebEngineView is None:
         _hud(BLOCK)
         return None
     try:
-        view = QWebEngineView(mw)
-        view.setUrl(QUrl(GROK_URL))
-        dock = QDockWidget("Grok", mw)
+        view = _make_view()
+        body = QWidget(mw)
+        layout = QVBoxLayout(body)
+        layout.setContentsMargins(0, 0, 0, 0)
+        dock = QDockWidget(GROK_DOCK_TITLE, mw)
         dock.setObjectName("grok_anki_spike1")
         dock.setAllowedAreas(
             Qt.DockWidgetArea.LeftDockWidgetArea
             | Qt.DockWidgetArea.RightDockWidgetArea
         )
         dock.setMinimumWidth(360)
-        dock.setWidget(view)
+        bar_w = QWidget(body)
+        bar = QHBoxLayout(bar_w)
+        bar.setContentsMargins(4, 4, 4, 0)
+        bar.addStretch(1)
+        put_back = make_put_back_button(dock, bar_w, "grok_anki_grok_put_back")
+        bar.addWidget(put_back)
+        bar_w.setVisible(bool(dock.isFloating()))
+        qconnect(dock.topLevelChanged, bar_w.setVisible)
+        layout.addWidget(bar_w)
+        layout.addWidget(view)
+        dock.setWidget(body)
         mw.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea, dock)
         qconnect(dock.visibilityChanged, _sync_action)
+        _view = view
         _dock = dock
         return dock
     except Exception as e:
@@ -62,13 +150,12 @@ def _ensure_dock() -> QDockWidget | None:
 def load_url(url: str) -> bool:
     """Show the Grok pane and navigate. False if WebEngine is unavailable."""
     dock = _ensure_dock()
-    if dock is None:
+    if dock is None or _view is None:
         return False
-    view = dock.widget()
-    if view is None or not hasattr(view, "setUrl"):
+    if not hasattr(_view, "setUrl"):
         return False
     try:
-        view.setUrl(QUrl(url))
+        _view.setUrl(QUrl(url))
     except Exception:
         return False
     dock.setVisible(True)
@@ -91,13 +178,16 @@ def setup() -> None:
     _did_setup = True
     action = QAction("Grok pane", mw)
     action.setCheckable(True)
+    action.setToolTip(TIP_GROK_PANE_ACTION)
     qconnect(action.triggered, _toggle)
     mw.form.menuTools.addAction(action)
     _action = action
 
     import os
 
-    if os.environ.get("GROK_ANKI_SPIKE1_AUTO") == "1":
+    if os.environ.get("GROK_ANKI_SPIKE1_AUTO") == "1" or os.environ.get(
+        "GROK_ANKI_BEAT7_AUTO"
+    ) == "1":
         from aqt import gui_hooks
 
         def _auto_open() -> None:
@@ -105,5 +195,16 @@ def setup() -> None:
             if dock is not None:
                 dock.setVisible(True)
                 _sync_action(True)
+            dump = os.environ.get("GROK_ANKI_BEAT7_WEB_DUMP")
+            if dump:
+                try:
+                    Path(dump).write_text(
+                        f"web_profile={grok_web_storage_path(_anki_base())}\n"
+                        f"put_back={BTN_PUT_BACK}\n"
+                        f"put_back_tip={TIP_PUT_BACK}\n",
+                        encoding="utf-8",
+                    )
+                except OSError:
+                    pass
 
         gui_hooks.main_window_did_init.append(_auto_open)

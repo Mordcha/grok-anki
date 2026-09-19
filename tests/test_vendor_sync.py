@@ -23,6 +23,9 @@ def test_grouping_key_matches_aggregator():
         assert addon_grouping.grouping_key(tags, deck) == agg_grouping.grouping_key(
             tags, deck
         )
+        assert addon_grouping.deck_card_grouping_key(
+            tags, deck
+        ) == agg_grouping.deck_card_grouping_key(tags, deck)
 
 
 def test_query_lists_match():

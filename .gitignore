@@ -33,3 +33,16 @@ out/*
 !out/beat6-open-grok.txt
 !out/beat6-export-sample.md
 !out/beat6-export-sample.json
+
+!out/beat7-*.md
+!out/beat7-gui-proof.png
+!out/beat7-dock-proof.png
+!out/beat7-float-proof.png
+!out/beat7-dump.txt
+!out/beat7-web-dump.txt
+!out/beat7-export/
+!out/beat7-export/**
+
+!out/beat7-deck-proof.png
+!out/beat7-deck-dump.txt
+!out/beat7-export-sample.md

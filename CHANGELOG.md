@@ -2,6 +2,8 @@
 
 ## 2026-09-18
 
+- Beat 7: Desktop UX + richer report. Undocked **Put back**; tooltips on every button; **Open Grok** (embed, not browser); Refresh always shows **Updated HH:MM:SS**; Export opens Explorer / `xdg-open`; persistent `QWebEngineProfile` under `$ANKI_BASE/grok_anki_web`; **Library sample** vs **This deck** (`deck:"Name"` only); QTextBrowser HTML + local CSS bars (tier mix, due soon). No collection writes. No OE. Gate: `out/beat7-ux-report.md`. `human_version` 0.7.0-beat7.
+
 - Beat 6: Desktop (DESKTOP-L6JF65U) private add-on install + live Med:: smoke. Open-in-Grok **PATH_EMBED** on Windows Anki (no code patch). Dock shows weak/watch on real clusters; Export md+json. Gate: `out/beat6-desktop-live.md`.
 
 - Beat 5: local report file export. Dock **Export** writes timestamped `.md` + `.json` (quiet Strengths/Weaknesses; JSON = label/counts/rates/score/tier). No query/fields/HTML. No QFileDialog — default `$ANKI_BASE/grok-anki-exports/` else `~/Documents/GrokTutor/`. AUTO: `GROK_ANKI_BEAT5_EXPORT_DIR`. No collection writes. Not `.ankiaddon`.

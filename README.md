@@ -1,6 +1,6 @@
 # Grok tutor in Anki
 
-Private desktop Anki add-on (planned). Local-first performance analysis and report. Optional Open in Grok.com with a sanitized prompt.
+Private desktop Anki add-on (planned). Local-first performance analysis and report. Optional Open Grok with a sanitized prompt (embed pane).
 
 **This is not Keel.** Keel owns collection hygiene. This repo owns the tutor.
 
@@ -24,7 +24,7 @@ Spike 3: read-only `aggregator/` matches Anki Browser queries on an allowlisted 
 
 Beat 2: add-on report dock (native Qt, not grok.com) from allowlisted `mw.col` queries. Spike 1 Grok pane is a separate Tools toggle. See `out/beat2-report.md`. Beat 4 quieted the dock.
 
-Beat 3: **Open in Grok.com** on that dock builds a sanitized prompt (labels + rates only) and loads `https://grok.com/?q=` into the existing Grok pane when WebEngine works; otherwise external URL or clipboard. See `out/beat3-open-grok.md`.
+Beat 3: Open Grok (embed pane; renamed from Open in Grok.com in Beat 7) builds a sanitized prompt (labels + rates only) and loads `https://grok.com/?q=` into the existing Grok pane when WebEngine works; otherwise external URL or clipboard. See `out/beat3-open-grok.md`.
 
 Beat 4: report polish. Strengths / Weaknesses lines are label + human scheduling stats + tier. Composite score uses ease, lapses, interval, due load, overdue fraction, reps. Sample counts stay hidden unless `GROK_ANKI_SHOW_SAMPLES=1`. See `out/beat4-report-polish.md`.
 
@@ -32,16 +32,22 @@ Beat 6: Desktop live install + Windows Open-in-Grok **PATH_EMBED**. See `out/bea
 
 Beat 5: **Export** on the report dock writes the same quiet report to a local markdown + JSON file. Private; no file dialog (tooltip with path). Default `$ANKI_BASE/grok-anki-exports/`. See `out/beat5-report-export.md`.
 
+Beat 7: Desktop UX + richer report. **Put back** when floating; tooltips; **Open Grok**; refresh timestamp; Export opens the folder; persistent grok.com profile; **Library sample** vs **This deck**; local HTML + charts. Desktop prove later on DESKTOP-L6JF65U. See `out/beat7-ux-report.md`.
+
 ## Layout
 
 ```
 addon/                  Anki add-on (symlink this folder)
-  grok_pane.py          Spike 1 QWebEngineView → grok.com
-  local_agg.py          in-process allowlisted clusters
+  grok_pane.py          Spike 1 QWebEngineView → grok.com (persistent profile)
+  local_agg.py          in-process allowlisted + this-deck clusters
   sanitizer.py          aggregates-only grok.com prompt
   open_grok.py          embed / external URL / clipboard
-  report_panel.py       Tools → Grok Tutor report + Open in Grok.com + Export
-  export_report.py      local markdown + JSON (aggregates only)
+  report_panel.py       Tools → Grok Tutor report + Open Grok + Export
+  report_html.py        local QTextBrowser HTML + CSS bars
+  export_report.py      local markdown + JSON; reveal in file manager
+  web_profile.py        QWebEngine persistent storage path
+  chrome.py             button labels / tooltips
+  put_back.py           floating dock re-attach control
   grouping.py / queries.py  vendored from aggregator/
 aggregator/             Spike 3 read-only counts (AnkiConnect)
 docs/CHIEF_BRIEF.md     locked brief + PStack rules
@@ -52,6 +58,8 @@ out/beat2-report.md
 out/beat3-open-grok.md
 out/beat4-report-polish.md
 out/beat5-report-export.md
+out/beat6-desktop-live.md
+out/beat7-ux-report.md
 TRACKER.md              live status + board URLs
 ```
 
@@ -104,7 +112,7 @@ python3 -m venv .venv
 
 Same symlink as Spike 1. Restart Anki.
 
-- **Tools → Grok Tutor report** — native dock: Strengths / Weaknesses (+ tier/stats). Refresh + Open in Grok.com + Export. Sampling caps at 200 internally; Sample counts hidden unless `GROK_ANKI_SHOW_SAMPLES=1`.
+- **Tools → Grok Tutor report** — native dock: Strengths / Weaknesses (+ human labels, local charts). Refresh + Open Grok + Export + Library sample / This deck. Sampling caps at 200 internally; Sample counts hidden unless `GROK_ANKI_SHOW_SAMPLES=1`.
 - **Tools → Grok pane** — still grok.com; independent. Report works if WebEngine fails.
 - Reviewer: thin **Grok card** strip with deck, tag names, ease, interval, lapses (no field text).
 
@@ -115,9 +123,9 @@ Bot smoke expect (new cards): Strengths/Weaknesses show `(no review signal yet)`
 GROK_ANKI_BEAT2_AUTO=1 GROK_ANKI_BEAT2_DUMP=out/beat2-dump.txt anki -b "$ANKI_BASE"
 ```
 
-## Beat 3 — Open in Grok.com
+## Beat 3 — Open Grok (was Open in Grok.com)
 
-Same report dock. **Open in Grok.com** next to Refresh. Prompt is labels + n/dueish/ease/lapses/ivl only; HTML-ish strings are refused. Prefill URL is documented `https://grok.com/?q=` (`?prompt=` is a no-op and is not used).
+Same report dock. **Open Grok** next to Refresh (embed into the Grok pane; not the system browser). Prompt is labels + n/dueish/ease/lapses/ivl only; HTML-ish strings are refused. Prefill URL is documented `https://grok.com/?q=` (`?prompt=` is a no-op and is not used).
 
 Tries the existing Grok pane first (`PATH_EMBED`), then the system browser (`PATH_EXTERNAL_URL`), then clipboard + tooltip “prompt copied — paste in Grok” (`PATH_CLIPBOARD`). Report stays local. Grok pane stays a separate dock.
 
@@ -129,7 +137,7 @@ Gate: `out/beat3-open-grok.md`. Bot prove this host: `PATH_EMBED`.
 
 ## Beat 4 — report polish
 
-Same dock. Strengths / Weaknesses show `label  ease  lapses  ivl  due  [reps]  [overdue]  tier`. No `query=`, no `n=sampled/count`, no Sample counts section (set `GROK_ANKI_SHOW_SAMPLES=1` to dump plumbing). Sampling still caps at 200 internally.
+Same dock. Beat 4 shipped compact stats lines; Beat 7 replaced the dock with human labels (Average ease, Lapses, Interval, Due soon). No `query=`, no `n=sampled/count`, no Sample counts section (set `GROK_ANKI_SHOW_SAMPLES=1` to dump plumbing). Sampling still caps at 200 internally.
 
 ```sh
 GROK_ANKI_BEAT4_AUTO=1 GROK_ANKI_BEAT2_DUMP=out/beat4-dump.txt anki -b "$ANKI_BASE"
@@ -139,7 +147,7 @@ Gate: `out/beat4-report-polish.md`.
 
 ## Beat 5 — report file export
 
-Same dock. **Export** next to Refresh / Open in Grok.com. Writes `grok-tutor-report-YYYYMMDD-HHMMSS.md` and `.json` (mkdir). No QFileDialog — fixed default + tooltip with path.
+Same dock. **Export** next to Refresh / Open Grok. Writes `grok-tutor-report-YYYYMMDD-HHMMSS.md` and `.json` (mkdir). No QFileDialog — fixed default + tooltip with path. After write, opens the folder (Windows Explorer `/select,`; Linux `xdg-open`).
 
 Default dir: `$ANKI_BASE/grok-anki-exports/` (Anki `-b` / `mw.pm.base`), else `~/Documents/GrokTutor/`. AUTO overrides with `GROK_ANKI_BEAT5_EXPORT_DIR`. Markdown is the quiet Beat 4 report (headings). JSON is label + counts/rates + score + tier — no queries, no fields/HTML.
 
@@ -148,6 +156,30 @@ GROK_ANKI_BEAT5_AUTO=1 GROK_ANKI_BEAT5_EXPORT_DIR=out/beat5-export anki -b "$ANK
 ```
 
 Gate: `out/beat5-report-export.md`. Dock tiers proof (throwaway Bot seed, prove-only): `out/beat5-dock-proof.png`.
+
+## Beat 7 — Desktop UX + richer report
+
+Same symlink. Restart Anki.
+
+- Floating report or Grok pane: **Put back** (hidden while docked).
+- Hover tooltips on every button.
+- **Open Grok** loads the sanitized prompt in the Grok pane.
+- **Refresh** always rebuilds and shows `Updated HH:MM:SS` (flash), even if the report did not change. Works on the deck overview.
+- **Export** writes md+json then opens the folder.
+- Grok pane sign-in persists in `$ANKI_BASE/grok_anki_web` (WebEngine profile only; no OE).
+- **Library sample** = old Med:: / schema allowlist. **This deck** = `deck:"current name"` only; clusters by hierarchical tag path else deck name. Tools → **Grok Tutor: this deck**.
+- Dock body is local HTML: Average ease / Lapses / Interval / Due soon + tier mix and due-soon bars. No chart CDN. Scores stay under the hood.
+
+```sh
+GROK_ANKI_BEAT7_AUTO=1 \
+GROK_ANKI_BEAT7_DUMP=out/beat7-dump.txt \
+GROK_ANKI_BEAT7_PROOF=out/beat7-dock-proof.png \
+GROK_ANKI_BEAT7_WEB_DUMP=out/beat7-web-dump.txt \
+GROK_ANKI_BEAT7_EXPORT_DIR=out/beat7-export \
+anki -b "$ANKI_BASE"
+```
+
+Gate: `out/beat7-ux-report.md`. Desktop live prove is on DESKTOP-L6JF65U (Forge).
 
 ## Rules
 

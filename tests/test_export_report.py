@@ -6,6 +6,7 @@ from pathlib import Path
 
 from addon.export_report import (
     ENV_EXPORT_DIR,
+    ENV_EXPORT_DIR_BEAT7,
     cluster_record,
     default_export_dir,
     export_json,
@@ -16,6 +17,8 @@ from addon.export_report import (
     timestamped_stem,
 )
 from addon.local_agg import (
+    MODE_DECK,
+    MODE_LIBRARY,
     CardRow,
     Cluster,
     Report,
@@ -87,6 +90,7 @@ def test_markdown_quiet_strengths_weaknesses():
     report = _pair_report()
     text = format_export_markdown(report)
     assert text.startswith("# Grok Tutor report")
+    assert "Library sample" in text
     assert "## Strengths" in text
     assert "## Weaknesses" in text
     assert format_cluster_line(report.strengths[0]) in text
@@ -98,6 +102,21 @@ def test_markdown_quiet_strengths_weaknesses():
     assert "tag:Med::TOP200" not in text
     assert "tag:Med::Endeavor::Cardiovascular" not in text
     assert "sampled" not in text.lower()
+
+
+def test_markdown_this_deck_scope():
+    report = _pair_report()
+    deck = Report(
+        clusters=report.clusters,
+        strengths=report.strengths,
+        weaknesses=report.weaknesses,
+        mode=MODE_DECK,
+        scope="Japanese Takoboto N2",
+    )
+    text = format_export_markdown(deck)
+    assert "This deck: Japanese Takoboto N2" in text
+    assert "Library sample" not in text
+    assert "query=" not in text
 
 
 def test_markdown_hides_samples_even_if_env(monkeypatch):
@@ -127,6 +146,8 @@ def test_json_aggregates_only_no_query():
     payload = report_record(report)
     blob = json.dumps(payload)
     assert payload["title"] == "Grok Tutor report"
+    assert payload["mode"] == MODE_LIBRARY
+    assert payload["scope"] == ""
     assert payload["has_review_signal"] is True
     assert payload["strengths"][0]["label"] == "Med::TOP200"
     assert payload["weaknesses"][0]["label"] == "Med::Endeavor::Cardiovascular"
@@ -220,25 +241,35 @@ def test_timestamped_stem():
 
 
 def test_default_export_dir_env_wins(monkeypatch, tmp_path):
+    monkeypatch.delenv(ENV_EXPORT_DIR_BEAT7, raising=False)
     monkeypatch.setenv(ENV_EXPORT_DIR, str(tmp_path / "auto"))
     monkeypatch.setenv("ANKI_BASE", str(tmp_path / "anki"))
     assert default_export_dir(anki_base=tmp_path / "profile") == tmp_path / "auto"
 
 
+def test_default_export_dir_beat7_env_wins(monkeypatch, tmp_path):
+    monkeypatch.setenv(ENV_EXPORT_DIR_BEAT7, str(tmp_path / "beat7"))
+    monkeypatch.setenv(ENV_EXPORT_DIR, str(tmp_path / "beat5"))
+    assert default_export_dir() == tmp_path / "beat7"
+
+
 def test_default_export_dir_anki_base_arg(monkeypatch, tmp_path):
     monkeypatch.delenv(ENV_EXPORT_DIR, raising=False)
+    monkeypatch.delenv(ENV_EXPORT_DIR_BEAT7, raising=False)
     monkeypatch.delenv("ANKI_BASE", raising=False)
     assert default_export_dir(anki_base=tmp_path / "Anki2") == tmp_path / "Anki2" / "grok-anki-exports"
 
 
 def test_default_export_dir_anki_base_env(monkeypatch, tmp_path):
     monkeypatch.delenv(ENV_EXPORT_DIR, raising=False)
+    monkeypatch.delenv(ENV_EXPORT_DIR_BEAT7, raising=False)
     monkeypatch.setenv("ANKI_BASE", str(tmp_path / "Anki2"))
     assert default_export_dir() == tmp_path / "Anki2" / "grok-anki-exports"
 
 
 def test_default_export_dir_documents(monkeypatch, tmp_path):
     monkeypatch.delenv(ENV_EXPORT_DIR, raising=False)
+    monkeypatch.delenv(ENV_EXPORT_DIR_BEAT7, raising=False)
     monkeypatch.delenv("ANKI_BASE", raising=False)
     monkeypatch.setattr("addon.export_report.Path.home", lambda: tmp_path)
     assert default_export_dir() == tmp_path / "Documents" / "GrokTutor"

@@ -46,3 +46,18 @@ def grouping_key(tags: Sequence[str] | str | None, deck_name: str | None) -> str
         return max(matches, key=lambda t: (len(t), t))
     root = deck_root(deck_name)
     return root if root else UNTAGGED
+
+
+def deck_card_grouping_key(
+    tags: Sequence[str] | str | None, deck_name: str | None
+) -> str:
+    """This-deck clusters: longest tag path with '::', else full deck name, else untagged.
+
+    SCHEMA grouping_key still owns Med:: library sample. This path is for an
+    arbitrary current deck (e.g. Japanese Takoboto N2) that may not use Med::.
+    """
+    hier = [t for t in _tags(tags) if "::" in t]
+    if hier:
+        return max(hier, key=lambda t: (len(t), t))
+    name = str(deck_name or "").strip()
+    return name if name else UNTAGGED

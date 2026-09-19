@@ -1,4 +1,4 @@
-from aggregator.grouping import UNTAGGED, grouping_key
+from aggregator.grouping import UNTAGGED, deck_card_grouping_key, grouping_key
 
 
 def test_longest_med_tag_wins():
@@ -72,3 +72,16 @@ def test_grok_smoke_is_not_schema_key():
 def test_same_length_tie_is_lexicographic():
     key = grouping_key(["UG::abcdef", "UG::ghijkl"], "x")
     assert key == "UG::ghijkl"
+
+
+def test_deck_card_grouping_uses_any_hierarchical_tag():
+    assert (
+        deck_card_grouping_key(["linguistics::japanese::common"], "Japanese Takoboto N2")
+        == "linguistics::japanese::common"
+    )
+    assert (
+        deck_card_grouping_key(["medicine::cardio"], "PA::x") == "medicine::cardio"
+    )
+    assert deck_card_grouping_key(["grok-smoke"], "GrokTutor::_smoke") == "GrokTutor::_smoke"
+    assert deck_card_grouping_key([], "Japanese Takoboto N2") == "Japanese Takoboto N2"
+    assert deck_card_grouping_key([], "") == UNTAGGED
