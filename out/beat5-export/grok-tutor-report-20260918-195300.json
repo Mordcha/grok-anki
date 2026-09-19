@@ -1,0 +1,99 @@
+{
+  "title": "Grok Tutor report",
+  "has_review_signal": false,
+  "strengths": [],
+  "weaknesses": [],
+  "clusters": [
+    {
+      "label": "Med::Endeavor::Cardiovascular",
+      "count": 0,
+      "dueish": 0,
+      "mean_ease": 0.0,
+      "mean_lapses": 0.0,
+      "mean_interval": 0.0,
+      "mean_reps": 0.0,
+      "due_load": 0.0,
+      "overdue_frac": 0.0,
+      "score": 0.0,
+      "tier": "new"
+    },
+    {
+      "label": "Med::TOP200",
+      "count": 0,
+      "dueish": 0,
+      "mean_ease": 0.0,
+      "mean_lapses": 0.0,
+      "mean_interval": 0.0,
+      "mean_reps": 0.0,
+      "due_load": 0.0,
+      "overdue_frac": 0.0,
+      "score": 0.0,
+      "tier": "new"
+    },
+    {
+      "label": "UG::Asia",
+      "count": 0,
+      "dueish": 0,
+      "mean_ease": 0.0,
+      "mean_lapses": 0.0,
+      "mean_interval": 0.0,
+      "mean_reps": 0.0,
+      "due_load": 0.0,
+      "overdue_frac": 0.0,
+      "score": 0.0,
+      "tier": "new"
+    },
+    {
+      "label": "linguistics::japanese::common",
+      "count": 0,
+      "dueish": 0,
+      "mean_ease": 0.0,
+      "mean_lapses": 0.0,
+      "mean_interval": 0.0,
+      "mean_reps": 0.0,
+      "due_load": 0.0,
+      "overdue_frac": 0.0,
+      "score": 0.0,
+      "tier": "new"
+    },
+    {
+      "label": "CNC::g/m-code",
+      "count": 0,
+      "dueish": 0,
+      "mean_ease": 0.0,
+      "mean_lapses": 0.0,
+      "mean_interval": 0.0,
+      "mean_reps": 0.0,
+      "due_load": 0.0,
+      "overdue_frac": 0.0,
+      "score": 0.0,
+      "tier": "new"
+    },
+    {
+      "label": "GrokTutor",
+      "count": 2,
+      "dueish": 0,
+      "mean_ease": 0.0,
+      "mean_lapses": 0.0,
+      "mean_interval": 0.0,
+      "mean_reps": 0.0,
+      "due_load": 0.0,
+      "overdue_frac": 0.0,
+      "score": 0.0,
+      "tier": "new"
+    },
+    {
+      "label": "GrokTutor",
+      "count": 2,
+      "dueish": 0,
+      "mean_ease": 0.0,
+      "mean_lapses": 0.0,
+      "mean_interval": 0.0,
+      "mean_reps": 0.0,
+      "due_load": 0.0,
+      "overdue_frac": 0.0,
+      "score": 0.0,
+      "tier": "new"
+    }
+  ]
+}

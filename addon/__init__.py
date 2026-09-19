@@ -1,4 +1,4 @@
-# Beat 4: richer local report (composite score, quiet dock).
+# Beat 5: local report file export (md+json). Quiet dock unchanged.
 # Spike 1 Grok pane stays separate. No card HTML / note fields off-box.
 # No collection writes. No OE.
 

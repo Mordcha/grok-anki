@@ -28,6 +28,8 @@ Beat 3: **Open in Grok.com** on that dock builds a sanitized prompt (labels + ra
 
 Beat 4: report polish. Strengths / Weaknesses lines are label + human scheduling stats + tier. Composite score uses ease, lapses, interval, due load, overdue fraction, reps. Sample counts stay hidden unless `GROK_ANKI_SHOW_SAMPLES=1`. See `out/beat4-report-polish.md`.
 
+Beat 5: **Export** on the report dock writes the same quiet report to a local markdown + JSON file. Private; no file dialog (tooltip with path). Default `$ANKI_BASE/grok-anki-exports/`. See `out/beat5-report-export.md`.
+
 ## Layout
 
 ```
@@ -36,7 +38,8 @@ addon/                  Anki add-on (symlink this folder)
   local_agg.py          in-process allowlisted clusters
   sanitizer.py          aggregates-only grok.com prompt
   open_grok.py          embed / external URL / clipboard
-  report_panel.py       Tools → Grok Tutor report + Open in Grok.com
+  report_panel.py       Tools → Grok Tutor report + Open in Grok.com + Export
+  export_report.py      local markdown + JSON (aggregates only)
   grouping.py / queries.py  vendored from aggregator/
 aggregator/             Spike 3 read-only counts (AnkiConnect)
 docs/CHIEF_BRIEF.md     locked brief + PStack rules
@@ -46,6 +49,7 @@ out/spike3-aggregator.md
 out/beat2-report.md
 out/beat3-open-grok.md
 out/beat4-report-polish.md
+out/beat5-report-export.md
 TRACKER.md              live status + board URLs
 ```
 
@@ -98,7 +102,7 @@ python3 -m venv .venv
 
 Same symlink as Spike 1. Restart Anki.
 
-- **Tools → Grok Tutor report** — native dock: Strengths / Weaknesses (+ tier/stats). Refresh + Open in Grok.com. Sampling caps at 200 internally; Sample counts hidden unless `GROK_ANKI_SHOW_SAMPLES=1`.
+- **Tools → Grok Tutor report** — native dock: Strengths / Weaknesses (+ tier/stats). Refresh + Open in Grok.com + Export. Sampling caps at 200 internally; Sample counts hidden unless `GROK_ANKI_SHOW_SAMPLES=1`.
 - **Tools → Grok pane** — still grok.com; independent. Report works if WebEngine fails.
 - Reviewer: thin **Grok card** strip with deck, tag names, ease, interval, lapses (no field text).
 
@@ -130,6 +134,18 @@ GROK_ANKI_BEAT4_AUTO=1 GROK_ANKI_BEAT2_DUMP=out/beat4-dump.txt anki -b "$ANKI_BA
 ```
 
 Gate: `out/beat4-report-polish.md`.
+
+## Beat 5 — report file export
+
+Same dock. **Export** next to Refresh / Open in Grok.com. Writes `grok-tutor-report-YYYYMMDD-HHMMSS.md` and `.json` (mkdir). No QFileDialog — fixed default + tooltip with path.
+
+Default dir: `$ANKI_BASE/grok-anki-exports/` (Anki `-b` / `mw.pm.base`), else `~/Documents/GrokTutor/`. AUTO overrides with `GROK_ANKI_BEAT5_EXPORT_DIR`. Markdown is the quiet Beat 4 report (headings). JSON is label + counts/rates + score + tier — no queries, no fields/HTML.
+
+```sh
+GROK_ANKI_BEAT5_AUTO=1 GROK_ANKI_BEAT5_EXPORT_DIR=out/beat5-export anki -b "$ANKI_BASE"
+```
+
+Gate: `out/beat5-report-export.md`.
 
 ## Rules
 

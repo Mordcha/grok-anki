@@ -19,3 +19,8 @@ out/*
 !out/beat4-*.md
 !out/beat4-gui-proof.png
 !out/beat4-dump.txt
+
+!out/beat5-*.md
+!out/beat5-gui-proof.png
+!out/beat5-export/
+!out/beat5-export/**

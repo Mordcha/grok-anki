@@ -19,6 +19,7 @@ from aqt.qt import (
 )
 from aqt.utils import tooltip
 
+from .export_report import default_export_dir, export_report
 from .local_agg import AnkiColSource, build_report, format_report
 from .open_grok import OpenResult, open_sanitized
 from .queries import sample_queries
@@ -40,6 +41,14 @@ def _current_report():
     if col is None:
         return None
     return build_report(AnkiColSource(col), sample_queries())
+
+
+def _anki_base() -> Path | None:
+    pm = getattr(mw, "pm", None)
+    base = getattr(pm, "base", None)
+    if not base:
+        return None
+    return Path(base)
 
 
 def _dump_beat3(result: OpenResult) -> None:
@@ -74,6 +83,27 @@ def refresh() -> None:
             Path(dump).write_text(_text.toPlainText(), encoding="utf-8")
         except OSError:
             pass
+
+
+def export_current() -> None:
+    """Write quiet report md+json to default dir. No QFileDialog (AUTO or click)."""
+    col = getattr(mw, "col", None)
+    if col is None:
+        tooltip("No collection open.", period=4000)
+        return
+    try:
+        report = _current_report()
+        dest = default_export_dir(anki_base=_anki_base())
+        result = export_report(report, dest)
+    except Exception as e:
+        tooltip(f"Export failed: {type(e).__name__}", period=5000)
+        return
+    if _text is not None:
+        try:
+            _text.setPlainText(format_report(report))
+        except Exception:
+            pass
+    tooltip(f"Saved report: {result.markdown_path}", period=6000)
 
 
 def open_in_grok() -> None:
@@ -122,8 +152,12 @@ def _ensure_dock() -> QDockWidget:
     open_btn = QPushButton("Open in Grok.com", body)
     open_btn.setObjectName("grok_anki_open_grok")
     qconnect(open_btn.clicked, lambda _=False: open_in_grok())
+    export_btn = QPushButton("Export", body)
+    export_btn.setObjectName("grok_anki_export")
+    qconnect(export_btn.clicked, lambda _=False: export_current())
     row.addWidget(btn)
     row.addWidget(open_btn)
+    row.addWidget(export_btn)
     row.addStretch(1)
     text = QTextEdit(body)
     text.setReadOnly(True)
@@ -165,7 +199,8 @@ def setup() -> None:
     auto_report = os.environ.get("GROK_ANKI_BEAT2_AUTO") == "1"
     auto_grok = os.environ.get("GROK_ANKI_BEAT3_AUTO") == "1"
     auto_beat4 = os.environ.get("GROK_ANKI_BEAT4_AUTO") == "1"
-    if auto_report or auto_grok or auto_beat4:
+    auto_beat5 = os.environ.get("GROK_ANKI_BEAT5_AUTO") == "1"
+    if auto_report or auto_grok or auto_beat4 or auto_beat5:
         from aqt import gui_hooks
 
         def _auto_open() -> None:
@@ -175,5 +210,7 @@ def setup() -> None:
             refresh()
             if auto_grok:
                 open_in_grok()
+            if auto_beat5:
+                export_current()
 
         gui_hooks.main_window_did_init.append(_auto_open)
