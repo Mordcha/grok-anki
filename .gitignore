@@ -22,5 +22,7 @@ out/*
 
 !out/beat5-*.md
 !out/beat5-gui-proof.png
+!out/beat5-dock-proof.png
+!out/beat5-dock-dump.txt
 !out/beat5-export/
 !out/beat5-export/**

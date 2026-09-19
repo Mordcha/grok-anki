@@ -1,0 +1,8 @@
+Grok Tutor report
+
+Strengths
+  Med::TOP200  ease 260  lapses 0.00  ivl 21d  due 100%  reps 8.0  strong
+
+Weaknesses
+  Med::Endeavor::Cardiovascular  ease 180  lapses 4.00  ivl 3d  due 100%  reps 5.0  overdue 100%  weak
+  UG::Asia  ease 230  lapses 1.00  ivl 10d  due 100%  reps 5.0  watch

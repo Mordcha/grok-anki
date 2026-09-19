@@ -4,6 +4,7 @@
 
 - Beat 5: local report file export. Dock **Export** writes timestamped `.md` + `.json` (quiet Strengths/Weaknesses; JSON = label/counts/rates/score/tier). No query/fields/HTML. No QFileDialog — default `$ANKI_BASE/grok-anki-exports/` else `~/Documents/GrokTutor/`. AUTO: `GROK_ANKI_BEAT5_EXPORT_DIR`. No collection writes. Not `.ankiaddon`.
 - Gate: `out/beat5-report-export.md`. `human_version` 0.5.0-beat5.
+- Dock tiers proof (throwaway Bot seed, prove-only, not schema SoT): `out/beat5-dock-proof.png` + `out/beat5-dock-dump.txt`. Strengths `strong`; Weaknesses `weak` + `watch`. No version bump.
 
 - Beat 4: report polish. Composite `weakness_score` (lapses + ease gap + short ivl + due_load + overdue_frac + lapse density). Dock lines are label + human stats + tier; Sample counts hidden unless `GROK_ANKI_SHOW_SAMPLES=1`. CardRow reads `reps` and `due` (scheduling ints only). No collection writes. No export.
 - Gate: `out/beat4-report-polish.md`. `human_version` 0.4.0-beat4.

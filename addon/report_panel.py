@@ -8,11 +8,13 @@ from pathlib import Path
 from aqt import mw
 from aqt.qt import (
     QAction,
+    QApplication,
     QDockWidget,
     QHBoxLayout,
     QPushButton,
     Qt,
     QTextEdit,
+    QTimer,
     QVBoxLayout,
     QWidget,
     qconnect,
@@ -77,10 +79,51 @@ def refresh() -> None:
     except Exception as e:
         _text.setPlainText(f"Grok Tutor report\n\nerror={type(e).__name__}: {e}\n")
         tooltip(f"Grok Tutor report failed: {type(e).__name__}", period=5000)
-    dump = os.environ.get("GROK_ANKI_BEAT2_DUMP")
+    dump = os.environ.get("GROK_ANKI_BEAT2_DUMP") or os.environ.get(
+        "GROK_ANKI_BEAT5_DUMP"
+    )
     if dump:
         try:
             Path(dump).write_text(_text.toPlainText(), encoding="utf-8")
+        except OSError:
+            pass
+
+
+def _grab_proof() -> None:
+    """AUTO prove: grab dock (else mw) after refresh. No collection writes."""
+    path = os.environ.get("GROK_ANKI_BEAT5_PROOF")
+    if not path:
+        return
+    try:
+        dest = Path(path)
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        if _dock is not None:
+            _dock.setVisible(True)
+            _dock.raise_()
+            try:
+                mw.resizeDocks([_dock], [580], Qt.Orientation.Horizontal)
+            except Exception:
+                pass
+        try:
+            mw.resize(1280, 800)
+        except Exception:
+            pass
+        QApplication.processEvents()
+        target = _dock if _dock is not None else mw
+        pix = target.grab()
+        if pix is None or pix.width() < 300:
+            pix = mw.grab()
+        if not pix.save(str(dest), "PNG"):
+            pix = mw.grab()
+            pix.save(str(dest), "PNG")
+        dump = os.environ.get("GROK_ANKI_BEAT5_DUMP") or os.environ.get(
+            "GROK_ANKI_BEAT2_DUMP"
+        )
+        if dump and _text is not None:
+            Path(dump).write_text(_text.toPlainText(), encoding="utf-8")
+    except Exception as e:
+        try:
+            Path(path + ".err").write_text(f"{type(e).__name__}: {e}\n", encoding="utf-8")
         except OSError:
             pass
 
@@ -200,7 +243,8 @@ def setup() -> None:
     auto_grok = os.environ.get("GROK_ANKI_BEAT3_AUTO") == "1"
     auto_beat4 = os.environ.get("GROK_ANKI_BEAT4_AUTO") == "1"
     auto_beat5 = os.environ.get("GROK_ANKI_BEAT5_AUTO") == "1"
-    if auto_report or auto_grok or auto_beat4 or auto_beat5:
+    auto_proof = bool((os.environ.get("GROK_ANKI_BEAT5_PROOF") or "").strip())
+    if auto_report or auto_grok or auto_beat4 or auto_beat5 or auto_proof:
         from aqt import gui_hooks
 
         def _auto_open() -> None:
@@ -212,5 +256,11 @@ def setup() -> None:
                 open_in_grok()
             if auto_beat5:
                 export_current()
+            if auto_proof:
+                try:
+                    delay = int(os.environ.get("GROK_ANKI_BEAT5_PROOF_DELAY_MS") or "800")
+                except ValueError:
+                    delay = 800
+                QTimer.singleShot(max(0, delay), _grab_proof)
 
         gui_hooks.main_window_did_init.append(_auto_open)

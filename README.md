@@ -145,7 +145,7 @@ Default dir: `$ANKI_BASE/grok-anki-exports/` (Anki `-b` / `mw.pm.base`), else `~
 GROK_ANKI_BEAT5_AUTO=1 GROK_ANKI_BEAT5_EXPORT_DIR=out/beat5-export anki -b "$ANKI_BASE"
 ```
 
-Gate: `out/beat5-report-export.md`.
+Gate: `out/beat5-report-export.md`. Dock tiers proof (throwaway Bot seed, prove-only): `out/beat5-dock-proof.png`.
 
 ## Rules
 

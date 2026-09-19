@@ -19,6 +19,6 @@
 | **Beat 2** | **Landed in-repo** (2026-09-18). Add-on report dock: allowlisted `mw.col` clusters + strengths/weaknesses. Spike 1 Grok pane stays a separate Tools toggle. Bot smoke prove target: `GrokTutor::_smoke` / `tag:grok-smoke`. Gate: `out/beat2-report.md`. |
 | **Beat 3** | **Landed in-repo** (2026-09-18). “Open in Grok.com” from Grok Tutor report dock. Sanitizer → allowlisted aggregates only. Prefill `https://grok.com/?q=`. Embed into Spike 1 pane first; external URL / clipboard fallback. Gate: `out/beat3-open-grok.md`. |
 | **Beat 4** | **Landed in-repo** (2026-09-18). Report polish: composite cluster score (ease/lapses/ivl/due_load/overdue/reps), quiet dock (no Sample counts / query= / n=sampled/count). Gate: `out/beat4-report-polish.md`. |
-| **Beat 5** | **Landed in-repo** (2026-09-18). Report file export: dock **Export** writes quiet md+json (labels + scheduling aggregates only). No QFileDialog; default `$ANKI_BASE/grok-anki-exports/` (else `~/Documents/GrokTutor/`). Gate: `out/beat5-report-export.md`. |
+| **Beat 5** | **Landed in-repo** (2026-09-18). Report file export: dock **Export** writes quiet md+json (labels + scheduling aggregates only). No QFileDialog; default `$ANKI_BASE/grok-anki-exports/` (else `~/Documents/GrokTutor/`). Dock tiers proof: `out/beat5-dock-proof.png`. Gate: `out/beat5-report-export.md`. |
 | Spike 4 | not this beat |
-| Last change | 2026-09-18 Beat 5 report file export |
+| Last change | 2026-09-18 Beat 5 Finish — dock tiers proof |
