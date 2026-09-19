@@ -1,5 +1,5 @@
-# Beat 9: Desktop UX fixes. Narrow docks, one timestamp, dark bars, Grok button.
-# Persistent grok_anki_web unchanged. No Lesson gen. No collection writes. No OE.
+# Beat 9b: Lesson prompt (not card generation). Persistent grok_anki_web unchanged.
+# No collection writes. No OE. Grok button stays aggregates-only.
 
 from __future__ import annotations
 

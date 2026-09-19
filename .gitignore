@@ -68,3 +68,8 @@ out/*
 !out/beat9-web-dump.txt
 !out/beat9-export/
 !out/beat9-export/**
+
+!out/beat9b-*.md
+!out/beat9b-dock-proof.png
+!out/beat9b-dump.txt
+!out/beat9b-web-dump.txt

@@ -64,6 +64,9 @@ def test_prompt_uses_allowlisted_aggregates_only():
     assert "Clusters:" in prompt
     assert "query=" not in prompt
     assert "sampled/" not in prompt
+    assert "Weak/watch fronts" not in prompt
+    assert "generic study lesson" not in prompt.lower()
+    assert "answer key" not in prompt.lower()
 
 
 def test_prompt_omits_query_and_field_text():

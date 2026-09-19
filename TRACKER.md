@@ -12,7 +12,7 @@
 | Group name | **Chief assigns** |
 | PStack | Forge default on code; Deck only for technical verification; Chief does not run it |
 | v1 | analysis + report only |
-| Lessons / OE | phase 2 |
+| Lessons / OE | Lesson *prompt* landed Beat 9b (not card generation). OE still phase 2 |
 | **Spike 1** | **Landed in-repo** (2026-09-17). `addon/` Tools toggle → `QWebEngineView` → https://grok.com. Linux Anki 26.09.2: import + load **PASS**; live throwaway GUI dock **PASS** (`out/spike1-gui-proof.png`). Windows not run. Gate: `out/spike1-qwebengine.md`. Not the analysis engine. |
 | **Spike 2** | **Schema + live recount** (2026-09-18). `docs/COLLECTION_SCHEMA.md`. Weakness unit = hierarchical allowlisted tags (`Med::` primary). Live AnkiConnect recount on Dallin-Laptop (164671 cards / 6070 decks). |
 | **Spike 3** | **Landed** (2026-09-18). `aggregator/` read-only findCards counts. grouping_key per schema @8e640cb. Bot AC plumbing **PASS** (`deck:GrokTutor::_smoke`=2, `tag:grok-smoke`=2). **Laptop Med:: sample PASS** (Cardiovascular=1232 @2026-09-18); Desktop live closed in Beat 6. Gate: `out/spike3-aggregator.md`. |
@@ -24,5 +24,6 @@
 | **Beat 7** | **Landed in-repo** (2026-09-18). Desktop UX + richer report. Put back, tooltips, Open Grok, refresh cue, export reveals folder, persistent WebEngine profile, This deck vs Library sample, local HTML+charts. Bot tests PASS. Desktop prove later on DESKTOP-L6JF65U. Gate: `out/beat7-ux-report.md`. |
 | **Beat 8** | **Landed in-repo** (2026-09-18). Desktop UX polish. Narrow docks (~200px), Tools → **Grok Tutor** submenu, dock left/right prefs (`grok_anki_prefs.json`), title-bar Close/Float tooltips, quiet status (no yellow flash), **Collection** (whole-collection sample) + This deck **subdecks**. Persistent `grok_anki_web` unchanged (owner PASS — do not regress). Gate: `out/beat8-ux.md`. |
 | **Beat 9** | **Landed in-repo** (2026-09-18). Desktop UX fixes. One timestamp (dock title only). `DOCK_MIN_WIDTH=128` + reflow so docks drag to ≤ ~25% (Bot AUTO 256/1280 = 20%). Dark-theme charts (no `#eeeeee`/white bars). Toolbar: primary Export / This deck / Collection; **Grok** (not Open Grok) secondary; Refresh small; Put back when floating. No Lesson button. Collection header copy + `COLLECTION_CARD_CAP` 800→1500. `grok_anki_web` unchanged. Gate: `out/beat9-ux.md`. |
+| **Beat 9b** | **Landed in-repo** (2026-09-18). Lesson unlock: toolbar **Lesson** (primary row with Export / This deck / Collection). Prompt to grok.com via PATH_EMBED; no Anki card generation. Privacy mode B (owner yes): sanitized weak/watch fronts on Lesson press only; Grok stays aggregates-only. Caps 100/200. `addon/lesson.py`. `grok_anki_web` unchanged. Gate: `out/beat9b-lesson.md`. `human_version` 0.10.0-beat9b. |
 | Spike 4 | not this beat |
-| Last change | 2026-09-18 Beat 9 Desktop UX fixes |
+| Last change | 2026-09-18 Beat 9b Lesson unlock |

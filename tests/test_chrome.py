@@ -9,6 +9,7 @@ from addon.chrome import (
     BTN_COLLECTION,
     BTN_EXPORT,
     BTN_GROK,
+    BTN_LESSON,
     BTN_LIBRARY,
     BTN_OPEN_GROK,
     BTN_PUT_BACK,
@@ -29,6 +30,7 @@ from addon.chrome import (
     TIP_COLLECTION,
     TIP_EXPORT,
     TIP_GROK,
+    TIP_LESSON,
     TIP_OPEN_GROK,
     TIP_PUT_BACK,
     TIP_REFRESH,
@@ -44,8 +46,8 @@ from addon.chrome import (
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def test_version_beat9():
-    assert HUMAN_VERSION == "0.9.0-beat9"
+def test_version_beat9b():
+    assert HUMAN_VERSION == "0.10.0-beat9b"
     data = json.loads((ROOT / "addon/manifest.json").read_text(encoding="utf-8"))
     assert data["human_version"] == HUMAN_VERSION
 
@@ -59,6 +61,7 @@ def test_grok_button_not_open_grok():
     assert "Open in Grok.com" not in BTN_GROK
     assert "browser" in TIP_GROK.lower()
     assert "embed" in TIP_GROK.lower()
+    assert "aggregates" in TIP_GROK.lower() or "no card text" in TIP_GROK.lower()
     assert TIP_OPEN_GROK == TIP_GROK
 
 
@@ -71,9 +74,15 @@ def test_library_sample_renamed_collection():
     assert "Med::" in TIP_COLLECTION
 
 
-def test_toolbar_primary_secondary_no_lesson():
-    assert PRIMARY_BUTTONS == (BTN_EXPORT, BTN_THIS_DECK, BTN_COLLECTION)
+def test_toolbar_primary_includes_lesson_grok_secondary():
+    assert PRIMARY_BUTTONS == (
+        BTN_EXPORT,
+        BTN_THIS_DECK,
+        BTN_COLLECTION,
+        BTN_LESSON,
+    )
     assert SECONDARY_BUTTONS == (BTN_GROK, BTN_REFRESH, BTN_PUT_BACK)
+    assert BTN_GROK not in PRIMARY_BUTTONS
     labels = {text for text, _tip in REPORT_BUTTONS}
     assert labels == {
         BTN_REFRESH,
@@ -81,10 +90,11 @@ def test_toolbar_primary_secondary_no_lesson():
         BTN_EXPORT,
         BTN_COLLECTION,
         BTN_THIS_DECK,
+        BTN_LESSON,
         BTN_PUT_BACK,
     }
     assert "Open Grok" not in labels
-    assert "Lesson" not in labels
+    assert BTN_LESSON == "Lesson"
     assert "Open in Grok.com" not in labels
     for text, tip in REPORT_BUTTONS:
         assert text.strip()
@@ -93,8 +103,6 @@ def test_toolbar_primary_secondary_no_lesson():
         assert "Open in Grok.com" not in text
         assert "Open in Grok.com" not in tip
         assert "Library sample" not in text
-        assert "Lesson" not in text
-        assert "Lesson" not in tip
 
 
 def test_tooltip_copy_says_what_it_does():
@@ -105,6 +113,8 @@ def test_tooltip_copy_says_what_it_does():
     assert "subdeck" in TIP_THIS_DECK.lower()
     assert "re-attach" in TIP_PUT_BACK.lower() or "attach" in TIP_PUT_BACK.lower()
     assert "pane" in TIP_GROK.lower() or "embed" in TIP_GROK.lower()
+    assert "weak" in TIP_LESSON.lower() or "front" in TIP_LESSON.lower()
+    assert "sanitized" in TIP_LESSON.lower() or "fronts" in TIP_LESSON.lower()
 
 
 def test_min_width_lets_user_drag_to_quarter():
@@ -181,10 +191,11 @@ def test_single_timestamp_helper_dock_title_only():
     assert "Updated {time}" not in src
     assert "background: #fff" not in src.lower()
     assert STATUS_FLASH_STYLESHEET is None
-    assert "Lesson" not in src
+    assert "open_lesson" in src
     chrome_src = (ROOT / "addon/chrome.py").read_text(encoding="utf-8")
     assert 'BTN_GROK = "Grok"' in chrome_src
     assert 'BTN_GROK = "Open Grok"' not in chrome_src
+    assert 'BTN_LESSON = "Lesson"' in chrome_src
 
 
 def test_no_yellow_flash():
@@ -208,15 +219,26 @@ def test_report_panel_toolbar_order_and_grok_label():
     assert "BTN_THIS_DECK" in src
     assert "BTN_COLLECTION" in src
     assert '"Open Grok"' not in src
-    assert "Lesson" not in src
-    # Primary row is Export / This deck / Collection.
+    assert "BTN_LESSON" in src
+    assert "grok_anki_lesson" in src
+    # Primary row is Export / This deck / Collection / Lesson.
     export_at = src.find("grok_anki_export")
     deck_at = src.find("grok_anki_this_deck")
     coll_at = src.find("grok_anki_collection")
+    lesson_at = src.find("grok_anki_lesson")
     grok_at = src.find("grok_anki_open_grok")
     refresh_at = src.find("grok_anki_refresh")
-    assert min(export_at, deck_at, coll_at) > 0
+    assert min(export_at, deck_at, coll_at, lesson_at) > 0
     assert grok_at > 0 and refresh_at > 0
+    # Grok stays on sanitizer.build_prompt; Lesson uses build_lesson_prompt.
+    grok_fn = src[src.find("def open_in_grok"): src.find("def open_lesson")]
+    lesson_fn = src[src.find("def open_lesson"): src.find("def _on_visibility")]
+    assert "build_prompt(report)" in grok_fn
+    assert "build_lesson_prompt" not in grok_fn
+    assert "fronts_from_col" not in grok_fn
+    assert "build_lesson_prompt" in lesson_fn
+    assert "fronts_from_col" in lesson_fn
+    assert "build_prompt(report)" not in lesson_fn
 
 
 def test_web_profile_path_not_touched():

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-HUMAN_VERSION = "0.9.0-beat9"
+HUMAN_VERSION = "0.10.0-beat9b"
 
 # Narrow enough that the user can drag the dock to ≤ ~25% of the main window.
 # Beat 8 was 200; owner rejected that as still too wide. Inner widgets must
@@ -18,7 +18,13 @@ TIP_REFRESH = (
 BTN_GROK = "Grok"
 TIP_GROK = (
     "Open or focus the Grok pane (embed) with the sanitized prompt. "
-    "Does not open a system browser."
+    "Does not open a system browser. Aggregates only — no card text."
+)
+
+BTN_LESSON = "Lesson"
+TIP_LESSON = (
+    "Study lesson for weak/watch cards in the current report (This deck or Collection). "
+    "Opens Grok with sanitized fronts only — not a full dump."
 )
 # Back-compat alias; visible label is Grok (not "Open Grok").
 BTN_OPEN_GROK = BTN_GROK
@@ -83,10 +89,15 @@ FORBIDDEN_TOOLS_TOP_LEVEL: tuple[str, ...] = (
     "Grok Tutor: this deck",
 )
 
-# Prominent toolbar row (report dock).
-PRIMARY_BUTTONS: tuple[str, ...] = (BTN_EXPORT, BTN_THIS_DECK, BTN_COLLECTION)
-# Title / secondary row. Grok opens the embed pane; Refresh is small; Put back
-# is floating-only.
+# Prominent toolbar row (report dock). Lesson is mode-B sanitized fronts.
+PRIMARY_BUTTONS: tuple[str, ...] = (
+    BTN_EXPORT,
+    BTN_THIS_DECK,
+    BTN_COLLECTION,
+    BTN_LESSON,
+)
+# Title / secondary row. Grok stays quieter research (aggregates-only embed).
+# Refresh is small; Put back is floating-only.
 SECONDARY_BUTTONS: tuple[str, ...] = (BTN_GROK, BTN_REFRESH, BTN_PUT_BACK)
 
 
@@ -134,6 +145,7 @@ REPORT_BUTTONS: tuple[tuple[str, str], ...] = (
     (BTN_EXPORT, TIP_EXPORT),
     (BTN_THIS_DECK, TIP_THIS_DECK),
     (BTN_COLLECTION, TIP_COLLECTION),
+    (BTN_LESSON, TIP_LESSON),
     (BTN_GROK, TIP_GROK),
     (BTN_REFRESH, TIP_REFRESH),
     (BTN_PUT_BACK, TIP_PUT_BACK),

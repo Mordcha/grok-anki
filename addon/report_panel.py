@@ -25,6 +25,7 @@ from .chrome import (
     BTN_COLLECTION,
     BTN_EXPORT,
     BTN_GROK,
+    BTN_LESSON,
     BTN_REFRESH,
     BTN_THIS_DECK,
     DOCK_MIN_WIDTH,
@@ -35,6 +36,7 @@ from .chrome import (
     TIP_COLLECTION,
     TIP_EXPORT,
     TIP_GROK,
+    TIP_LESSON,
     TIP_REFRESH,
     TIP_REPORT_ACTION,
     TIP_THIS_DECK,
@@ -61,6 +63,12 @@ from .local_agg import (
     format_report,
 )
 from .tutor_menu import add_tutor_action
+from .lesson import (
+    LessonResult,
+    build_lesson_prompt,
+    fronts_from_col,
+    redact_lesson_prompt,
+)
 from .open_grok import OpenResult, open_sanitized
 from .put_back import make_put_back_button
 from .report_html import format_report_html
@@ -152,6 +160,7 @@ def _env_first(*names: str) -> str:
 
 def _auto_env() -> bool:
     keys = (
+        "GROK_ANKI_BEAT9B_AUTO",
         "GROK_ANKI_BEAT9_AUTO",
         "GROK_ANKI_BEAT8_AUTO",
         "GROK_ANKI_BEAT7_AUTO",
@@ -192,6 +201,37 @@ def _dump_beat3(result: OpenResult) -> None:
         body += "\n"
     try:
         Path(dump).write_text(body, encoding="utf-8")
+    except OSError:
+        pass
+
+
+def _dump_beat9b(result: OpenResult, lesson: LessonResult) -> None:
+    dump = os.environ.get("GROK_ANKI_BEAT9B_DUMP")
+    if not dump:
+        return
+    redacted = redact_lesson_prompt(result.prompt)
+    lines = [
+        f"path={result.path}",
+        f"lesson_pool={lesson.pool} lesson_sent={lesson.sent} cap={lesson.cap}",
+        f"web_profile={grok_web_storage_path(_anki_base())}",
+        f"version={HUMAN_VERSION}",
+        f"mode={_mode}",
+    ]
+    if _dock is not None:
+        body = _dock.widget()
+        if body is not None:
+            for btn in body.findChildren(QPushButton):
+                lines.append(
+                    f"btn\t{btn.objectName()}\t{btn.text()}\t"
+                    f"visible={int(btn.isVisible())}"
+                )
+    lines.append("---")
+    lines.append(redacted.rstrip("\n"))
+    text = "\n".join(lines) + "\n"
+    try:
+        dest = Path(dump)
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_text(text, encoding="utf-8")
     except OSError:
         pass
 
@@ -418,6 +458,7 @@ def _set_mode(mode: str) -> None:
 def _grab_proof(path: str | None = None) -> None:
     """AUTO prove: grab mw after optional narrow resize. No collection writes."""
     dest_s = path or _env_first(
+        "GROK_ANKI_BEAT9B_PROOF",
         "GROK_ANKI_BEAT9_PROOF",
         "GROK_ANKI_BEAT8_PROOF",
         "GROK_ANKI_BEAT7_PROOF",
@@ -532,6 +573,47 @@ def open_in_grok() -> None:
     _mark_updated()
 
 
+def open_lesson() -> None:
+    """Privacy mode B: sanitized weak/watch fronts, current report scope only."""
+    col = getattr(mw, "col", None)
+    if col is None:
+        tooltip("No collection open.", period=4000)
+        return
+    try:
+        report = _current_report()
+        items, pool = fronts_from_col(col, report)
+        by_label: dict[str, list] = {}
+        for it in items:
+            by_label.setdefault(it.cluster_label, []).append(it)
+
+        def _loader(cluster):
+            return by_label.get(cluster.label, [])
+
+        lesson = build_lesson_prompt(report, _loader, pool=pool)
+        result = open_sanitized(lesson.prompt)
+    except Exception as e:
+        tooltip(f"Lesson failed: {type(e).__name__}", period=5000)
+        dump = os.environ.get("GROK_ANKI_BEAT9B_DUMP")
+        if dump:
+            try:
+                Path(dump).write_text(
+                    f"path=ERROR\nerror={type(e).__name__}: {e}\n",
+                    encoding="utf-8",
+                )
+            except OSError:
+                pass
+        return
+    try:
+        from . import grok_pane
+
+        grok_pane.focus_pane()
+    except Exception:
+        pass
+    tooltip(f"Lesson: sending {lesson.sent} fronts", period=4000)
+    _dump_beat9b(result, lesson)
+    _mark_updated()
+
+
 def _on_visibility(visible: bool) -> None:
     _sync_action(visible)
     if visible:
@@ -596,9 +678,12 @@ def _ensure_dock() -> QDockWidget:
         mode_grp.setExclusive(True)
         mode_grp.addButton(lib_btn)
         mode_grp.addButton(deck_btn)
+    lesson_btn = _mk_btn(body, BTN_LESSON, TIP_LESSON, "grok_anki_lesson", open_lesson)
+    _style_primary(lesson_btn)
     primary.addWidget(export_btn, 1)
     primary.addWidget(deck_btn, 1)
     primary.addWidget(lib_btn, 1)
+    primary.addWidget(lesson_btn, 1)
 
     text = _NarrowText(body)
     if QTextBrowser is not None and isinstance(text, QTextBrowser):
@@ -685,15 +770,22 @@ def setup() -> None:
     auto_beat7 = os.environ.get("GROK_ANKI_BEAT7_AUTO") == "1"
     auto_beat8 = os.environ.get("GROK_ANKI_BEAT8_AUTO") == "1"
     auto_beat9 = os.environ.get("GROK_ANKI_BEAT9_AUTO") == "1"
+    auto_beat9b = os.environ.get("GROK_ANKI_BEAT9B_AUTO") == "1"
     auto_proof = bool(
         _env_first(
+            "GROK_ANKI_BEAT9B_PROOF",
             "GROK_ANKI_BEAT9_PROOF",
             "GROK_ANKI_BEAT8_PROOF",
             "GROK_ANKI_BEAT7_PROOF",
             "GROK_ANKI_BEAT5_PROOF",
         ).strip()
     )
-    mode_env = _env_first("GROK_ANKI_BEAT9_MODE", "GROK_ANKI_BEAT8_MODE", "GROK_ANKI_BEAT7_MODE")
+    mode_env = _env_first(
+        "GROK_ANKI_BEAT9B_MODE",
+        "GROK_ANKI_BEAT9_MODE",
+        "GROK_ANKI_BEAT8_MODE",
+        "GROK_ANKI_BEAT7_MODE",
+    )
     if mode_env == "deck":
         _mode = MODE_DECK
     if (
@@ -704,6 +796,7 @@ def setup() -> None:
         or auto_beat7
         or auto_beat8
         or auto_beat9
+        or auto_beat9b
         or auto_proof
     ):
         from aqt import gui_hooks
@@ -719,9 +812,12 @@ def setup() -> None:
             refresh()
             if auto_grok:
                 open_in_grok()
+            if auto_beat9b:
+                open_lesson()
             if auto_beat5 or auto_beat7 or auto_beat8 or auto_beat9:
                 export_current()
             delay_raw = _env_first(
+                "GROK_ANKI_BEAT9B_PROOF_DELAY_MS",
                 "GROK_ANKI_BEAT9_PROOF_DELAY_MS",
                 "GROK_ANKI_BEAT8_PROOF_DELAY_MS",
                 "GROK_ANKI_BEAT7_PROOF_DELAY_MS",
@@ -738,7 +834,7 @@ def setup() -> None:
             ) == "1" or (auto_beat7 and os.environ.get("GROK_ANKI_BEAT7_FLOAT") == "1")
             if float_on:
                 QTimer.singleShot(max(0, delay) + 400, _float_then_grab)
-            if auto_beat9:
+            if auto_beat9 or auto_beat9b:
                 extra = 400 if float_on else 0
                 QTimer.singleShot(max(0, delay) + extra + 1800, mw.close)
 

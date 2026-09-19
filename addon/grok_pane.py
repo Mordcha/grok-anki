@@ -243,6 +243,7 @@ def setup() -> None:
         or os.environ.get("GROK_ANKI_BEAT7_AUTO") == "1"
         or os.environ.get("GROK_ANKI_BEAT8_AUTO") == "1"
         or os.environ.get("GROK_ANKI_BEAT9_AUTO") == "1"
+        or os.environ.get("GROK_ANKI_BEAT9B_AUTO") == "1"
     ):
         from aqt import gui_hooks
 
@@ -252,7 +253,8 @@ def setup() -> None:
                 dock.setVisible(True)
                 _sync_action(True)
             dump = (
-                os.environ.get("GROK_ANKI_BEAT9_WEB_DUMP")
+                os.environ.get("GROK_ANKI_BEAT9B_WEB_DUMP")
+                or os.environ.get("GROK_ANKI_BEAT9_WEB_DUMP")
                 or os.environ.get("GROK_ANKI_BEAT8_WEB_DUMP")
                 or os.environ.get("GROK_ANKI_BEAT7_WEB_DUMP")
             )
