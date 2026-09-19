@@ -13,6 +13,7 @@ from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass
 
+from .grouping import display_cluster_label, leaf_deck_label
 from .local_agg import (
     BREAKDOWN_SUBDECK,
     MODE_DECK,
@@ -30,6 +31,13 @@ _TIER_COLOR = {
     "weak": "#c62828",
     "new": "#616161",
     "error": "#424242",
+}
+_MIX_COLOR = {
+    "New": "#5c9ce6",
+    "Learning": "#c9a227",
+    "Relearning": "#ef6c00",
+    "Young": "#2e7d32",
+    "Mature": "#1565c0",
 }
 _FORBIDDEN_MARKERS = (
     "flds",
@@ -213,6 +221,54 @@ def due_load_bars(clusters: Sequence[Cluster]) -> list[tuple[str, float]]:
     ]
 
 
+def card_mix_counts(clusters: Sequence[Cluster]) -> list[tuple[str, int]]:
+    """Anki Stats-style card counts from sampled rows. Order matches Stats."""
+    n_new = n_learn = n_relearn = n_young = n_mature = 0
+    for c in clusters:
+        if c.error:
+            continue
+        n_new += int(c.n_new)
+        n_learn += int(c.n_learn)
+        n_relearn += int(c.n_relearn)
+        n_young += int(c.n_young)
+        n_mature += int(c.n_mature)
+    out: list[tuple[str, int]] = []
+    for name, n in (
+        ("New", n_new),
+        ("Learning", n_learn),
+        ("Relearning", n_relearn),
+        ("Young", n_young),
+        ("Mature", n_mature),
+    ):
+        if n:
+            out.append((name, n))
+    return out
+
+
+def due_horizon_counts(clusters: Sequence[Cluster]) -> list[tuple[str, int]]:
+    """Future-due buckets (Anki Stats spirit). Counts, not fractions."""
+    overdue = today = week = month = later = 0
+    for c in clusters:
+        if c.error:
+            continue
+        overdue += int(c.due_overdue)
+        today += int(c.due_today)
+        week += int(c.due_week)
+        month += int(c.due_month)
+        later += int(c.due_later)
+    out: list[tuple[str, int]] = []
+    for name, n in (
+        ("Overdue", overdue),
+        ("Today", today),
+        ("1–7d", week),
+        ("8–30d", month),
+        ("Later", later),
+    ):
+        if n:
+            out.append((name, n))
+    return out
+
+
 def _esc(text: str) -> str:
     return html.escape(text or "", quote=True)
 
@@ -220,6 +276,24 @@ def _esc(text: str) -> str:
 def _esc_wrap(text: str) -> str:
     """Escape. QTextBrowser WrapAnywhere reflows long Med:: paths in a narrow dock."""
     return _esc(text)
+
+
+def _label_html(name: str) -> str:
+    """Leaf deck name; full path only as title= tooltip. Schema tags stay full."""
+    full = name or ""
+    shown = display_cluster_label(full) or full
+    if shown != full and full:
+        return f'<span title="{_esc(full)}">{_esc_wrap(shown)}</span>'
+    return _esc_wrap(shown)
+
+
+def _deck_name_html(name: str) -> str:
+    """Deck header: always leaf. Full path as muted title only."""
+    full = name or ""
+    shown = leaf_deck_label(full) or full
+    if shown != full and full:
+        return f'<span title="{_esc(full)}">{_esc_wrap(shown)}</span>'
+    return _esc_wrap(shown)
 
 
 def _stacked_bar(items: Sequence[tuple[str, int, str]], theme: BarTheme | None = None) -> str:
@@ -267,7 +341,7 @@ def _h_bar(label: str, frac: float, caption: str, theme: BarTheme | None = None)
         inner = f'<td bgcolor="{empty}" width="100%"></td>'
     return (
         "<tr>"
-        f'<td width="30%">{_esc_wrap(label)}</td>'
+        f'<td width="30%">{_label_html(label)}</td>'
         '<td width="70%"><table width="100%" cellspacing="0" cellpadding="3">'
         f"<tr>{inner}</tr></table></td>"
         "</tr>"
@@ -276,9 +350,10 @@ def _h_bar(label: str, frac: float, caption: str, theme: BarTheme | None = None)
 
 def _cluster_block(cluster: Cluster) -> str:
     if cluster.error:
-        return f"<p>{_esc(cluster.label)}  error={_esc(cluster.error)}</p>"
+        return f"<p>{_label_html(cluster.label)}  error={_esc(cluster.error)}</p>"
     tier = cluster_tier(cluster)
     rows = [
+        ("Cards", str(cluster.count)),
         ("Average ease", f"{cluster.mean_ease:.0f}"),
         ("Lapses", f"{cluster.mean_lapses:.2f}"),
         ("Interval", f"{cluster.mean_interval:.0f}d"),
@@ -286,11 +361,17 @@ def _cluster_block(cluster: Cluster) -> str:
     ]
     if cluster.overdue_frac > 0:
         rows.append(("Overdue", f"{cluster.overdue_frac:.0%}"))
+    if cluster.mean_difficulty > 0:
+        rows.append(("Difficulty", f"{cluster.mean_difficulty:.2f}"))
+    if cluster.mean_stability > 0:
+        rows.append(("Stability", f"{cluster.mean_stability:.1f}d"))
+    if cluster.mean_retrievability > 0:
+        rows.append(("Retrievability", f"{cluster.mean_retrievability:.0%}"))
     body = "".join(
         f"<tr><td>{_esc(k)}</td><td align=\"right\">{_esc(v)}</td></tr>" for k, v in rows
     )
     return (
-        f"<p><b>{_esc_wrap(cluster.label)}</b> &nbsp; {_esc(tier)}</p>"
+        f"<p><b>{_label_html(cluster.label)}</b> &nbsp; {_esc(tier)}</p>"
         f'<table width="100%" cellspacing="0" cellpadding="3">{body}</table>'
     )
 
@@ -313,7 +394,7 @@ def _scope_line(report: Report) -> str:
         extra = ""
         if report.breakdown == BREAKDOWN_SUBDECK:
             extra = " <i>(includes subdecks)</i>"
-        return f"<p><b>This deck:</b> {_esc_wrap(name)}{extra}</p>"
+        return f"<p><b>This deck:</b> {_deck_name_html(name)}{extra}</p>"
     copy = collection_cap_header()
     return f"<p><b>Collection</b></p>\n<p>{_esc(copy)}</p>"
 
@@ -330,35 +411,85 @@ def _subdeck_details(clusters: Sequence[Cluster]) -> str:
             inner = _cluster_block(c)
         parts.append(
             "<details open>"
-            f"<summary><h3>{_esc_wrap(c.label)}</h3></summary>"
+            f"<summary><h3>{_label_html(c.label)}</h3></summary>"
             f"{inner}"
             "</details>"
         )
     return "\n".join(parts)
 
 
-def format_report_html(report: Report, *, dark: bool | None = None) -> str:
-    """Rich local HTML. Never includes query strings, note fields, or card HTML."""
+def format_lesson_html(lesson) -> str:
+    """Lesson section for the Tutor panel. Fronts only after Lesson press."""
+    pool = int(getattr(lesson, "pool", 0) or 0)
+    sent = int(getattr(lesson, "sent", 0) or 0)
+    cap = int(getattr(lesson, "cap", 0) or 0)
+    labeled = tuple(getattr(lesson, "labeled_fronts", ()) or ())
+    parts = [
+        "<h2>Lesson</h2>",
+        f"<p>Weak/watch fronts: {sent} of {pool} (cap {cap}). "
+        "Copied — paste Lesson (Ctrl+V).</p>",
+    ]
+    if labeled:
+        parts.append("<h3>Sanitized fronts</h3>")
+        parts.append("<ul>")
+        for lab, text in labeled:
+            parts.append(
+                f"<li><b>{_label_html(str(lab))}</b> {_esc(str(text))}</li>"
+            )
+        parts.append("</ul>")
+    else:
+        parts.append("<p>(none)</p>")
+    return "\n".join(parts)
+
+
+def format_report_html(
+    report: Report, *, dark: bool | None = None, lesson=None
+) -> str:
+    """Rich local HTML. Never includes query strings, note fields, or card HTML.
+
+    `lesson` is the in-panel Lesson artifact (privacy B: only after Lesson press).
+    """
     theme = apply_bar_theme(dark=dark)
     signal = has_review_signal(report.clusters)
     mix = tier_mix_counts(report.clusters)
     mix_items = [(name, n, _TIER_COLOR.get(name, "#616161")) for name, n in mix]
+    cards = card_mix_counts(report.clusters)
+    card_items = [
+        (name, n, _MIX_COLOR.get(name, DARK_BARS.fill)) for name, n in cards
+    ]
+    horizon = due_horizon_counts(report.clusters)
     due = due_load_bars(report.clusters)
+    mix_line = " · ".join(f"{name} {n}" for name, n in mix)
 
     parts = [
         '<html><body style="font-family: sans-serif; font-size: 13px; word-wrap: break-word;">',
         "<h1>Grok Tutor report</h1>",
         _scope_line(report),
     ]
+    if mix_line:
+        parts.append(f"<p>{_esc(mix_line)}</p>")
     if report.breakdown == BREAKDOWN_SUBDECK:
         parts.append(_subdeck_details(report.clusters))
     parts.extend(
         [
             "<h3>Tier mix</h3>",
             _stacked_bar(mix_items, theme) if mix_items else "<p>(none)</p>",
-            "<h3>Due soon by cluster</h3>",
+            "<h3>Card mix</h3>",
+            _stacked_bar(card_items, theme) if card_items else "<p>(none)</p>",
+            "<h3>Future due</h3>",
         ]
     )
+    if horizon:
+        total = sum(n for _, n in horizon) or 1
+        rows = "".join(
+            _h_bar(label, n / total, str(n), theme) for label, n in horizon
+        )
+        parts.append(
+            f'<table width="100%" cellspacing="2" cellpadding="2">{rows}</table>'
+        )
+    else:
+        parts.append("<p>(none)</p>")
+    parts.extend(["<h3>Due soon by cluster</h3>"])
     if due:
         rows = "".join(
             _h_bar(label, frac, f"{frac:.0%}", theme) for label, frac in due
@@ -370,7 +501,31 @@ def format_report_html(report: Report, *, dark: bool | None = None) -> str:
         parts.append("<p>(none)</p>")
 
     parts.append(_section("Strengths", report.strengths, signal=signal))
-    parts.append(_section("Weaknesses", report.weaknesses, signal=signal))
+    watch = [c for c in report.weaknesses if cluster_tier(c) == "watch"]
+    weak = [c for c in report.weaknesses if cluster_tier(c) == "weak"]
+    other_w = [
+        c for c in report.weaknesses if cluster_tier(c) not in {"watch", "weak"}
+    ]
+    if watch or weak or other_w:
+        parts.append("<h2>Weaknesses</h2>")
+        if not signal:
+            parts.append("<p>(no review signal yet)</p>")
+        else:
+            if watch:
+                parts.append("<h3>Watch</h3>")
+                for c in watch:
+                    parts.append(_cluster_block(c))
+            if weak:
+                parts.append("<h3>Weak</h3>")
+                for c in weak:
+                    parts.append(_cluster_block(c))
+            for c in other_w:
+                parts.append(_cluster_block(c))
+    else:
+        parts.append(_section("Weaknesses", report.weaknesses, signal=signal))
+
+    if lesson is not None:
+        parts.append(format_lesson_html(lesson))
 
     errors = [c for c in report.clusters if c.error]
     if errors:

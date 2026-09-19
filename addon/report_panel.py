@@ -53,6 +53,7 @@ from .dock_chrome import (
     set_global_dock_side,
 )
 from .export_report import default_export_dir, export_report, reveal_in_file_manager
+from .lesson_pdf import export_lesson_pdf
 from .local_agg import (
     MODE_COLLECTION,
     MODE_DECK,
@@ -66,10 +67,17 @@ from .tutor_menu import add_tutor_action
 from .lesson import (
     LessonResult,
     build_lesson_prompt,
+    format_lesson_plain,
     fronts_from_col,
     redact_lesson_prompt,
 )
-from .open_grok import OpenResult, open_sanitized
+from .open_grok import (
+    GROK_ORIGIN,
+    PATH_LESSON_PANEL,
+    OpenResult,
+    open_clipboard_bare,
+    open_sanitized,
+)
 from .put_back import make_put_back_button
 from .report_html import format_report_html
 from .sanitizer import build_prompt
@@ -96,6 +104,8 @@ _put_back: QPushButton | None = None
 _mode: str = MODE_COLLECTION
 _did_setup = False
 _last_narrow: tuple[int, int, float] | None = None
+_last_lesson: LessonResult | None = None
+_last_report = None
 
 
 if QTextBrowser is not None:
@@ -160,6 +170,7 @@ def _env_first(*names: str) -> str:
 
 def _auto_env() -> bool:
     keys = (
+        "GROK_ANKI_BEAT10_AUTO",
         "GROK_ANKI_BEAT9B_AUTO",
         "GROK_ANKI_BEAT9_AUTO",
         "GROK_ANKI_BEAT8_AUTO",
@@ -209,9 +220,27 @@ def _dump_beat9b(result: OpenResult, lesson: LessonResult) -> None:
     dump = os.environ.get("GROK_ANKI_BEAT9B_DUMP")
     if not dump:
         return
+    _write_lesson_dump(dump, result, lesson)
+
+
+def _dump_beat10(result: OpenResult, lesson: LessonResult) -> None:
+    dump = os.environ.get("GROK_ANKI_BEAT10_DUMP")
+    if not dump:
+        return
+    _write_lesson_dump(dump, result, lesson, html=True)
+
+
+def _write_lesson_dump(
+    dump: str, result: OpenResult, lesson: LessonResult, *, html: bool = False
+) -> None:
     redacted = redact_lesson_prompt(result.prompt)
+    url = result.url or GROK_ORIGIN
     lines = [
         f"path={result.path}",
+        f"url={url}",
+        f"url_len={len(url)}",
+        f"url_has_q={int('?q=' in url or '/?q=' in url)}",
+        f"panel={PATH_LESSON_PANEL}",
         f"lesson_pool={lesson.pool} lesson_sent={lesson.sent} cap={lesson.cap}",
         f"web_profile={grok_web_storage_path(_anki_base())}",
         f"version={HUMAN_VERSION}",
@@ -227,6 +256,10 @@ def _dump_beat9b(result: OpenResult, lesson: LessonResult) -> None:
                 )
     lines.append("---")
     lines.append(redacted.rstrip("\n"))
+    if html and _text is not None:
+        lines.append("--- html ---")
+        blob = _text.toHtml() if hasattr(_text, "toHtml") else _text.toPlainText()
+        lines.append(blob)
     text = "\n".join(lines) + "\n"
     try:
         dest = Path(dump)
@@ -396,7 +429,43 @@ def _chrome_dump() -> str:
     return "\n".join(lines) + "\n"
 
 
+def _lesson_dump_paths() -> set[str]:
+    """Beat 10 / 9b dump files are Lesson path dumps (`_write_lesson_dump`)."""
+    return {
+        p
+        for p in (
+            os.environ.get("GROK_ANKI_BEAT10_DUMP"),
+            os.environ.get("GROK_ANKI_BEAT9B_DUMP"),
+        )
+        if p
+    }
+
+
+def _chrome_sidecar_path() -> str:
+    dest = os.environ.get("GROK_ANKI_BEAT10_CHROME_DUMP") or ""
+    if dest:
+        return dest
+    beat10 = os.environ.get("GROK_ANKI_BEAT10_DUMP") or ""
+    if beat10:
+        return f"{beat10}.chrome.txt"
+    return ""
+
+
+def _write_chrome_sidecar() -> None:
+    dest = _chrome_sidecar_path()
+    if not dest or dest in _lesson_dump_paths():
+        return
+    try:
+        path = Path(dest)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(_chrome_dump(), encoding="utf-8")
+    except OSError:
+        pass
+
+
 def _write_dump() -> None:
+    # Never write to GROK_ANKI_BEAT10_DUMP or GROK_ANKI_BEAT9B_DUMP.
+    _write_chrome_sidecar()
     dump = _env_first(
         "GROK_ANKI_BEAT9_DUMP",
         "GROK_ANKI_BEAT8_DUMP",
@@ -404,7 +473,7 @@ def _write_dump() -> None:
         "GROK_ANKI_BEAT2_DUMP",
         "GROK_ANKI_BEAT5_DUMP",
     )
-    if not dump:
+    if not dump or dump in _lesson_dump_paths():
         return
     try:
         if _env_first(
@@ -458,6 +527,7 @@ def _set_mode(mode: str) -> None:
 def _grab_proof(path: str | None = None) -> None:
     """AUTO prove: grab mw after optional narrow resize. No collection writes."""
     dest_s = path or _env_first(
+        "GROK_ANKI_BEAT10_PROOF",
         "GROK_ANKI_BEAT9B_PROOF",
         "GROK_ANKI_BEAT9_PROOF",
         "GROK_ANKI_BEAT8_PROOF",
@@ -500,6 +570,8 @@ def _grab_proof(path: str | None = None) -> None:
         if not pix.save(str(dest), "PNG"):
             pix = mw.grab()
             pix.save(str(dest), "PNG")
+        # Chrome sidecar only — never overwrite Lesson path dump.
+        _write_chrome_sidecar()
         _write_dump()
     except Exception as e:
         try:
@@ -517,16 +589,23 @@ def export_current() -> None:
     try:
         report = _current_report()
         dest = default_export_dir(anki_base=_anki_base())
-        result = export_report(report, dest)
+        result = export_report(report, dest, lesson=_last_lesson)
     except Exception as e:
         tooltip(f"Export failed: {type(e).__name__}", period=5000)
         return
     if _text is not None:
         try:
-            _set_report_text(format_report(report), format_report_html(report))
+            plain = format_report(report)
+            rich = format_report_html(report, lesson=_last_lesson)
+            if _last_lesson is not None:
+                plain = plain.rstrip() + "\n\n" + format_lesson_plain(_last_lesson)
+            _set_report_text(plain, rich)
         except Exception:
             pass
-    tooltip(f"Saved report: {result.markdown_path}", period=6000)
+    extra = ""
+    if result.lesson_pdf_path is not None:
+        extra = f" + {result.lesson_pdf_path.name}"
+    tooltip(f"Saved report: {result.markdown_path}{extra}", period=6000)
     _mark_updated()
     if _auto_env() and os.environ.get("GROK_ANKI_BEAT9_REVEAL") != "1" and os.environ.get(
         "GROK_ANKI_BEAT8_REVEAL"
@@ -574,7 +653,12 @@ def open_in_grok() -> None:
 
 
 def open_lesson() -> None:
-    """Privacy mode B: sanitized weak/watch fronts, current report scope only."""
+    """Privacy mode B: sanitized weak/watch fronts, current report scope only.
+
+    Never grok.com/?q= (HTTP 414). Copy prompt + load bare grok.com in the
+    existing pane. Render the same content in the Tutor panel. Write Lesson PDF.
+    """
+    global _last_lesson, _last_report
     col = getattr(mw, "col", None)
     if col is None:
         tooltip("No collection open.", period=4000)
@@ -590,10 +674,11 @@ def open_lesson() -> None:
             return by_label.get(cluster.label, [])
 
         lesson = build_lesson_prompt(report, _loader, pool=pool)
-        result = open_sanitized(lesson.prompt)
+        hint = f"Lesson: {lesson.sent} fronts copied — paste Lesson (Ctrl+V)"
+        result = open_clipboard_bare(lesson.prompt, hint=hint)
     except Exception as e:
         tooltip(f"Lesson failed: {type(e).__name__}", period=5000)
-        dump = os.environ.get("GROK_ANKI_BEAT9B_DUMP")
+        dump = _env_first("GROK_ANKI_BEAT10_DUMP", "GROK_ANKI_BEAT9B_DUMP")
         if dump:
             try:
                 Path(dump).write_text(
@@ -603,14 +688,28 @@ def open_lesson() -> None:
             except OSError:
                 pass
         return
+    _last_lesson = lesson
+    _last_report = report
+    if _text is not None:
+        try:
+            plain = format_report(report).rstrip() + "\n\n" + format_lesson_plain(lesson)
+            rich = format_report_html(report, lesson=lesson)
+            _set_report_text(plain, rich)
+        except Exception:
+            pass
+    try:
+        dest = default_export_dir(anki_base=_anki_base())
+        export_lesson_pdf(lesson, dest)
+    except Exception:
+        pass
     try:
         from . import grok_pane
 
         grok_pane.focus_pane()
     except Exception:
         pass
-    tooltip(f"Lesson: sending {lesson.sent} fronts", period=4000)
     _dump_beat9b(result, lesson)
+    _dump_beat10(result, lesson)
     _mark_updated()
 
 
@@ -771,8 +870,10 @@ def setup() -> None:
     auto_beat8 = os.environ.get("GROK_ANKI_BEAT8_AUTO") == "1"
     auto_beat9 = os.environ.get("GROK_ANKI_BEAT9_AUTO") == "1"
     auto_beat9b = os.environ.get("GROK_ANKI_BEAT9B_AUTO") == "1"
+    auto_beat10 = os.environ.get("GROK_ANKI_BEAT10_AUTO") == "1"
     auto_proof = bool(
         _env_first(
+            "GROK_ANKI_BEAT10_PROOF",
             "GROK_ANKI_BEAT9B_PROOF",
             "GROK_ANKI_BEAT9_PROOF",
             "GROK_ANKI_BEAT8_PROOF",
@@ -781,6 +882,7 @@ def setup() -> None:
         ).strip()
     )
     mode_env = _env_first(
+        "GROK_ANKI_BEAT10_MODE",
         "GROK_ANKI_BEAT9B_MODE",
         "GROK_ANKI_BEAT9_MODE",
         "GROK_ANKI_BEAT8_MODE",
@@ -797,6 +899,7 @@ def setup() -> None:
         or auto_beat8
         or auto_beat9
         or auto_beat9b
+        or auto_beat10
         or auto_proof
     ):
         from aqt import gui_hooks
@@ -812,11 +915,12 @@ def setup() -> None:
             refresh()
             if auto_grok:
                 open_in_grok()
-            if auto_beat9b:
+            if auto_beat9b or auto_beat10:
                 open_lesson()
-            if auto_beat5 or auto_beat7 or auto_beat8 or auto_beat9:
+            if auto_beat5 or auto_beat7 or auto_beat8 or auto_beat9 or auto_beat10:
                 export_current()
             delay_raw = _env_first(
+                "GROK_ANKI_BEAT10_PROOF_DELAY_MS",
                 "GROK_ANKI_BEAT9B_PROOF_DELAY_MS",
                 "GROK_ANKI_BEAT9_PROOF_DELAY_MS",
                 "GROK_ANKI_BEAT8_PROOF_DELAY_MS",
@@ -834,7 +938,7 @@ def setup() -> None:
             ) == "1" or (auto_beat7 and os.environ.get("GROK_ANKI_BEAT7_FLOAT") == "1")
             if float_on:
                 QTimer.singleShot(max(0, delay) + 400, _float_then_grab)
-            if auto_beat9 or auto_beat9b:
+            if auto_beat9 or auto_beat9b or auto_beat10:
                 extra = 400 if float_on else 0
                 QTimer.singleShot(max(0, delay) + extra + 1800, mw.close)
 

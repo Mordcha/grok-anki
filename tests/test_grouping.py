@@ -2,7 +2,9 @@ from aggregator.grouping import (
     UNTAGGED,
     collection_card_grouping_key,
     deck_card_grouping_key,
+    display_cluster_label,
     grouping_key,
+    leaf_deck_label,
 )
 
 
@@ -90,6 +92,34 @@ def test_deck_card_grouping_uses_any_hierarchical_tag():
     assert deck_card_grouping_key(["grok-smoke"], "GrokTutor::_smoke") == "GrokTutor::_smoke"
     assert deck_card_grouping_key([], "Japanese Takoboto N2") == "Japanese Takoboto N2"
     assert deck_card_grouping_key([], "") == UNTAGGED
+
+
+def test_leaf_deck_label_last_segment_only():
+    long_path = (
+        "Linguistics 月::Japanese あ::Vocabulary N#::"
+        "Takoboto Vocabulary N1 (advanced)::Takoboto Vocabulary N2 (almost there)"
+    )
+    assert leaf_deck_label(long_path) == "Takoboto Vocabulary N2 (almost there)"
+    assert leaf_deck_label("PA::Radiology") == "Radiology"
+    assert leaf_deck_label("PA") == "PA"
+    assert leaf_deck_label("") == ""
+    assert leaf_deck_label(None) == ""
+
+
+def test_display_cluster_label_keeps_schema_tags():
+    assert display_cluster_label("Med::TOP200") == "Med::TOP200"
+    assert display_cluster_label("Med::Endeavor::Cardiovascular") == (
+        "Med::Endeavor::Cardiovascular"
+    )
+    assert display_cluster_label("UG::Asia") == "UG::Asia"
+    assert display_cluster_label("linguistics::japanese::common") == (
+        "linguistics::japanese::common"
+    )
+    assert display_cluster_label("CNC::g/m-code::arc") == "CNC::g/m-code::arc"
+    assert (
+        display_cluster_label("Japanese::N2::ch1") == "ch1"
+    )
+    assert display_cluster_label("GrokTutor::_smoke") == "_smoke"
 
 
 def test_collection_card_grouping_schema_then_full_deck_path():

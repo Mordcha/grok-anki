@@ -24,7 +24,12 @@ import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
-from .grouping import collection_card_grouping_key, deck_card_grouping_key, grouping_key
+from .grouping import (
+    collection_card_grouping_key,
+    deck_card_grouping_key,
+    display_cluster_label,
+    grouping_key,
+)
 from .local_agg import (
     BREAKDOWN_SUBDECK,
     COLLECTION_CARD_CAP,
@@ -117,6 +122,7 @@ class LessonResult:
     sent: int
     cap: int
     fronts: tuple[str, ...] = ()
+    labeled_fronts: tuple[tuple[str, str], ...] = ()
 
 
 FrontLoader = Callable[[Cluster], Sequence[FrontItem | str]]
@@ -278,7 +284,7 @@ def _aggregates_block(report: Report) -> str:
         lines.append("(none)")
     else:
         for c in strengths:
-            lines.append(f"- {c.label}")
+            lines.append(f"- {display_cluster_label(c.label) or c.label}")
     lines.append("")
     lines.append("Weaknesses:")
     if not signal:
@@ -287,14 +293,18 @@ def _aggregates_block(report: Report) -> str:
         lines.append("(none)")
     else:
         for c in weaknesses:
-            lines.append(f"- {c.label}")
+            lines.append(f"- {display_cluster_label(c.label) or c.label}")
     lines.append("")
     lines.append("Clusters:")
     if not clusters:
         lines.append("(none)")
     else:
         for c in clusters:
-            lines.append(f"- {_fmt_cluster(c)}")
+            shown = display_cluster_label(c.label) or c.label
+            line = _fmt_cluster(c)
+            if c.label and shown != c.label:
+                line = line.replace(c.label, shown, 1)
+            lines.append(f"- {line}")
     return "\n".join(lines)
 
 
@@ -320,15 +330,19 @@ def build_lesson_prompt(
 
     sent_lines: list[str] = []
     sent_plain: list[str] = []
+    labeled: list[tuple[str, str]] = []
     for item in chosen:
         plain = strip_front_html(item.text)
         if not plain:
             continue
         _refuse_leftovers(plain, "front")
-        label = (item.cluster_label or "").strip() or "untagged"
+        raw_label = (item.cluster_label or "").strip() or "untagged"
+        _refuse_leftovers(raw_label, "cluster.label")
+        label = display_cluster_label(raw_label) or raw_label
         _refuse_leftovers(label, "cluster.label")
         sent_lines.append(f"- [{label}] {plain}")
         sent_plain.append(plain)
+        labeled.append((label, plain))
 
     lines = [INSTRUCTION, "", _aggregates_block(report), "", FRONTS_HEADER]
     if sent_lines:
@@ -346,7 +360,23 @@ def build_lesson_prompt(
         sent=sent,
         cap=cap,
         fronts=tuple(sent_plain),
+        labeled_fronts=tuple(labeled),
     )
+
+
+def format_lesson_plain(lesson: LessonResult) -> str:
+    """Local panel/export text. Same fronts as the prompt; no extra fields."""
+    lines = [
+        "Lesson",
+        f"weak/watch fronts {lesson.sent} of {lesson.pool} (cap {lesson.cap})",
+        "",
+    ]
+    if lesson.labeled_fronts:
+        for lab, text in lesson.labeled_fronts:
+            lines.append(f"  [{lab}] {text}")
+    else:
+        lines.append("  (none)")
+    return "\n".join(lines) + "\n"
 
 
 def _ids_matching_label(

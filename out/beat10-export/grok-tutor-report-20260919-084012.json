@@ -1,0 +1,32 @@
+{
+  "title": "Grok Tutor report",
+  "mode": "collection",
+  "scope": "",
+  "has_review_signal": false,
+  "strengths": [],
+  "weaknesses": [],
+  "clusters": [
+    {
+      "label": "_smoke",
+      "count": 2,
+      "dueish": 0,
+      "mean_ease": 0.0,
+      "mean_lapses": 0.0,
+      "mean_interval": 0.0,
+      "mean_reps": 0.0,
+      "due_load": 0.0,
+      "overdue_frac": 0.0,
+      "n_new": 2,
+      "n_learn": 0,
+      "n_relearn": 0,
+      "n_young": 0,
+      "n_mature": 0,
+      "mean_difficulty": 0.0,
+      "mean_stability": 0.0,
+      "mean_retrievability": 0.0,
+      "score": 0.0,
+      "tier": "new",
+      "label_full": "GrokTutor::_smoke"
+    }
+  ]
+}

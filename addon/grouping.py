@@ -27,6 +27,31 @@ def deck_root(deck_name: str | None) -> str:
     return str(deck_name).split("::", 1)[0].strip()
 
 
+def leaf_deck_label(name: str | None) -> str:
+    """Last `::` segment. Deck trees only at the call site (not tag schemas)."""
+    s = str(name or "").strip()
+    if not s or "::" not in s:
+        return s
+    leaf = s.rsplit("::", 1)[-1].strip()
+    return leaf or s
+
+
+def is_schema_tag_label(name: str | None) -> bool:
+    """True for allowlisted tag trees (Med:: / UG:: / linguistics:: / CNC::)."""
+    s = str(name or "").strip()
+    return any(s.startswith(p) for p in ALLOWLIST_PREFIXES)
+
+
+def display_cluster_label(name: str | None) -> str:
+    """Show leaf deck name; keep hierarchical tag schemas intact."""
+    s = str(name or "").strip()
+    if not s:
+        return ""
+    if is_schema_tag_label(s):
+        return s
+    return leaf_deck_label(s)
+
+
 def _tags(tags: Sequence[str] | str | None) -> list[str]:
     if tags is None:
         return []

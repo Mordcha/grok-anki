@@ -12,6 +12,7 @@ from addon.lesson import (
     FrontItem,
     build_lesson_prompt,
     cluster_card_ids,
+    format_lesson_plain,
     fronts_from_col,
     has_media_leftovers,
     lesson_cap,
@@ -20,6 +21,7 @@ from addon.lesson import (
     strip_front_html,
     weak_watch_clusters,
 )
+from addon.open_grok import GROK_ORIGIN, LESSON_URL_MAX, grok_prompt_url, open_clipboard_bare
 from addon.local_agg import (
     BREAKDOWN_SCHEMA,
     BREAKDOWN_SUBDECK,
@@ -453,6 +455,57 @@ def test_no_notesinfo_or_field_dump_in_lesson_module():
     assert "build_lesson_prompt" not in refresh
     assert "fronts_from_col" not in export
     assert "build_lesson_prompt" not in export
+
+
+def test_lesson_prompt_uses_leaf_deck_label():
+    long_path = (
+        "Linguistics::Japanese::Vocabulary N#::"
+        "Takoboto Vocabulary N1 (advanced)::Takoboto Vocabulary N2 (almost there)"
+    )
+    weak = _weak(query='deck:"N2"', label=long_path)
+    result = build_lesson_prompt(_report(weak), lambda _c: ["hiragana drill"])
+    assert "Takoboto Vocabulary N2 (almost there)" in result.prompt
+    assert "hiragana drill" in result.prompt
+    assert long_path not in result.prompt
+    assert result.labeled_fronts == (("Takoboto Vocabulary N2 (almost there)", "hiragana drill"),)
+    plain = format_lesson_plain(result)
+    assert "Takoboto Vocabulary N2 (almost there)" in plain
+    assert "Lesson" in plain
+
+
+def test_lesson_open_path_never_builds_q_with_fronts():
+    panel = (ROOT / "addon/report_panel.py").read_text(encoding="utf-8")
+    lesson_fn = panel[panel.find("def open_lesson") : panel.find("def _on_visibility")]
+    assert "open_clipboard_bare" in lesson_fn
+    assert "open_sanitized" not in lesson_fn
+    assert "grok_prompt_url" not in lesson_fn
+    og = (ROOT / "addon/open_grok.py").read_text(encoding="utf-8")
+    assert "PATH_CLIPBOARD_BARE" in og
+    assert "def open_clipboard_bare" in og
+    assert "grok_prompt_url" in og
+    weak = _weak()
+    lesson = build_lesson_prompt(_report(weak), lambda _c: [f"front-{i}" for i in range(50)])
+    would = grok_prompt_url(lesson.prompt)
+    assert would is not None and "?q=" in would
+    assert len(would) > LESSON_URL_MAX
+    copied = []
+    result = open_clipboard_bare(
+        lesson.prompt,
+        embed=lambda u: True,
+        open_url=lambda u: False,
+        copy_text=lambda t: copied.append(t),
+        notify=lambda m: None,
+    )
+    assert result.url == GROK_ORIGIN
+    assert "?q=" not in result.url
+    assert len(result.url) <= LESSON_URL_MAX
+    assert copied
+    grok = __import__("addon.sanitizer", fromlist=["build_prompt"]).build_prompt(_report(weak, _strong()))
+    grok_url = grok_prompt_url(grok)
+    assert grok_url is not None
+    assert grok_url.startswith("https://grok.com/?q=")
+    assert "front-" not in grok
+    assert FRONTS_HEADER not in grok
 
 
 def test_web_profile_dirname_untouched():

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-HUMAN_VERSION = "0.10.0-beat9b"
+HUMAN_VERSION = "0.11.0-beat10"
 
 # Narrow enough that the user can drag the dock to ≤ ~25% of the main window.
 # Beat 8 was 200; owner rejected that as still too wide. Inner widgets must
@@ -24,7 +24,7 @@ TIP_GROK = (
 BTN_LESSON = "Lesson"
 TIP_LESSON = (
     "Study lesson for weak/watch cards in the current report (This deck or Collection). "
-    "Opens Grok with sanitized fronts only — not a full dump."
+    "Copies sanitized fronts and opens grok.com — paste with Ctrl+V. Not a full dump."
 )
 # Back-compat alias; visible label is Grok (not "Open Grok").
 BTN_OPEN_GROK = BTN_GROK
@@ -32,7 +32,8 @@ TIP_OPEN_GROK = TIP_GROK
 
 BTN_EXPORT = "Export"
 TIP_EXPORT = (
-    "Save markdown and JSON to the export folder, then open that folder in the file manager."
+    "Save markdown and JSON to the export folder, then open that folder in the file manager. "
+    "Includes a Lesson PDF when a lesson is in memory."
 )
 
 BTN_COLLECTION = "Collection"

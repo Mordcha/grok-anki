@@ -46,8 +46,8 @@ from addon.chrome import (
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def test_version_beat9b():
-    assert HUMAN_VERSION == "0.10.0-beat9b"
+def test_version_beat10():
+    assert HUMAN_VERSION == "0.11.0-beat10"
     data = json.loads((ROOT / "addon/manifest.json").read_text(encoding="utf-8"))
     assert data["human_version"] == HUMAN_VERSION
 
@@ -236,9 +236,26 @@ def test_report_panel_toolbar_order_and_grok_label():
     assert "build_prompt(report)" in grok_fn
     assert "build_lesson_prompt" not in grok_fn
     assert "fronts_from_col" not in grok_fn
+    assert "open_sanitized" in grok_fn
     assert "build_lesson_prompt" in lesson_fn
     assert "fronts_from_col" in lesson_fn
     assert "build_prompt(report)" not in lesson_fn
+    assert "open_clipboard_bare" in lesson_fn
+    assert "open_sanitized" not in lesson_fn
+    assert "grok_prompt_url" not in lesson_fn
+    assert "open_sanitized(lesson" not in src
+    assert "GROK_ANKI_BEAT10_AUTO" in src
+    assert "GROK_ANKI_BEAT10_DUMP" in src
+    assert "GROK_ANKI_BEAT10_CHROME_DUMP" in src
+    assert ".chrome.txt" in src
+    write_fn = src[src.find("def _write_dump") : src.find("def refresh")]
+    env_at = write_fn.find("_env_first(")
+    assert env_at > 0
+    env_block = write_fn[env_at : write_fn.find(")", env_at)]
+    assert "BEAT10_DUMP" not in env_block
+    assert "BEAT9B_DUMP" not in env_block
+    grab_fn = src[src.find("def _grab_proof") : src.find("def export_current")]
+    assert "_write_chrome_sidecar" in grab_fn
 
 
 def test_web_profile_path_not_touched():

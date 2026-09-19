@@ -7,10 +7,15 @@ import pytest
 from addon.open_grok import (
     CLIPBOARD_HINT,
     GROK_ORIGIN,
+    LESSON_CLIPBOARD_HINT,
+    LESSON_URL_MAX,
     PATH_CLIPBOARD,
+    PATH_CLIPBOARD_BARE,
     PATH_EMBED,
     PATH_EXTERNAL_URL,
+    PATH_LESSON_PANEL,
     grok_prompt_url,
+    open_clipboard_bare,
     open_sanitized,
     select_path,
 )
@@ -96,9 +101,52 @@ def test_no_prefill_param_copies_clipboard_and_opens_bare_grok():
     assert notes == [CLIPBOARD_HINT]
 
 
+def test_lesson_clipboard_bare_never_builds_q_url():
+    copied = []
+    opened = []
+    notes = []
+    huge = ("front text " * 80 + "\n") * 200
+    would = grok_prompt_url(huge)
+    assert would is not None
+    assert would.startswith("https://grok.com/?q=")
+    assert len(would) > 2000
+    result = open_clipboard_bare(
+        huge,
+        embed=lambda u: opened.append(("embed", u)) or True,
+        open_url=lambda u: opened.append(("ext", u)) or True,
+        copy_text=lambda t: copied.append(t),
+        notify=lambda m: notes.append(m),
+    )
+    assert result.path == PATH_CLIPBOARD_BARE
+    assert result.url == GROK_ORIGIN
+    assert "?q=" not in result.url
+    assert "q=" not in result.url
+    assert len(result.url) <= LESSON_URL_MAX
+    assert copied == [huge.strip()]
+    assert opened == [("embed", GROK_ORIGIN)]
+    assert notes == [LESSON_CLIPBOARD_HINT]
+    assert PATH_LESSON_PANEL.startswith("PATH_")
+
+
+def test_lesson_clipboard_bare_falls_back_to_open_url():
+    opened = []
+    result = open_clipboard_bare(
+        "lesson prompt",
+        embed=lambda u: False,
+        open_url=lambda u: opened.append(u) or True,
+        copy_text=lambda t: None,
+        notify=lambda m: None,
+    )
+    assert result.path == PATH_CLIPBOARD_BARE
+    assert result.url == GROK_ORIGIN
+    assert opened == [GROK_ORIGIN]
+
+
 def test_empty_prompt_refused():
     with pytest.raises(ValueError, match="empty"):
         open_sanitized("  ", embed=lambda u: True, open_url=lambda u: True)
+    with pytest.raises(ValueError, match="empty"):
+        open_clipboard_bare("  ", embed=lambda u: True, open_url=lambda u: True)
 
 
 def test_both_channels_fail_uses_clipboard():

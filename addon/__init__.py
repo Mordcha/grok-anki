@@ -1,4 +1,4 @@
-# Beat 9b: Lesson prompt (not card generation). Persistent grok_anki_web unchanged.
+# Beat 10: Lesson clipboard + bare grok.com (no ?q= 414). Persistent grok_anki_web unchanged.
 # No collection writes. No OE. Grok button stays aggregates-only.
 
 from __future__ import annotations

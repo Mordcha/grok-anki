@@ -7,6 +7,8 @@ Path constants record which channel actually ran:
   PATH_EMBED         — existing QWebEngine Grok pane, setUrl(prefill)
   PATH_EXTERNAL_URL  — QDesktopServices / webbrowser with prefill URL
   PATH_CLIPBOARD     — no usable prefill; copy prompt, open bare grok.com
+  PATH_CLIPBOARD_BARE — Lesson: copy prompt, load bare grok.com (no ?q=).
+  PATH_LESSON_PANEL  — in-panel Lesson HTML (dump flag; not a grok.com URL)
 """
 
 from __future__ import annotations
@@ -18,12 +20,17 @@ from urllib.parse import quote
 PATH_EMBED = "PATH_EMBED"
 PATH_EXTERNAL_URL = "PATH_EXTERNAL_URL"
 PATH_CLIPBOARD = "PATH_CLIPBOARD"
+PATH_CLIPBOARD_BARE = "PATH_CLIPBOARD_BARE"
+PATH_LESSON_PANEL = "PATH_LESSON_PANEL"
 
 GROK_ORIGIN = "https://grok.com"
 # Observed 2026-08-05 on grok.com (q auto-submits; prompt= is noop).
 GROK_PROMPT_PARAM = "q"
+# grok.com/?q= 414s on long Lesson fronts. Bare origin stays tiny.
+LESSON_URL_MAX = 32
 
 CLIPBOARD_HINT = "prompt copied — paste in Grok"
+LESSON_CLIPBOARD_HINT = "paste Lesson (Ctrl+V)"
 
 
 @dataclass(frozen=True)
@@ -130,3 +137,32 @@ def open_sanitized(
         pass
     notify_fn(CLIPBOARD_HINT)
     return OpenResult(PATH_CLIPBOARD, GROK_ORIGIN, text)
+
+
+def open_clipboard_bare(
+    prompt: str,
+    *,
+    embed: Callable[[str], bool] | None = None,
+    open_url: Callable[[str], bool] | None = None,
+    copy_text: Callable[[str], None] | None = None,
+    notify: Callable[[str], None] | None = None,
+    hint: str = LESSON_CLIPBOARD_HINT,
+) -> OpenResult:
+    """Lesson path: never grok_prompt_url / never ?q=. Copy + load bare origin."""
+    text = (prompt or "").strip()
+    if not text:
+        raise ValueError("empty prompt refused")
+
+    embed_fn = embed if embed is not None else _default_embed
+    open_fn = open_url if open_url is not None else _default_open
+    copy_fn = copy_text if copy_text is not None else _default_copy
+    notify_fn = notify if notify is not None else _default_notify
+
+    copy_fn(text)
+    if not _try(embed_fn, GROK_ORIGIN):
+        try:
+            open_fn(GROK_ORIGIN)
+        except Exception:
+            pass
+    notify_fn(hint or LESSON_CLIPBOARD_HINT)
+    return OpenResult(PATH_CLIPBOARD_BARE, GROK_ORIGIN, text)

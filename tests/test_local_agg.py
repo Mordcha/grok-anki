@@ -4,8 +4,10 @@ import pytest
 
 from addon.local_agg import (
     CARD_CAP,
+    MODE_DECK,
     AnkiColSource,
     CardRow,
+    Report,
     build_report,
     cluster_from_rows,
     cluster_tier,
@@ -297,6 +299,88 @@ def test_anki_col_source_today_int_only():
         pass
 
     assert AnkiColSource(NoSched()).collection_today() is None
+
+
+def test_card_mix_and_fsrs_optional():
+    rows = [
+        _row(queue=0, ivl=0),
+        _row(queue=1, ivl=1),
+        _row(queue=3, ivl=2),
+        _row(queue=2, ivl=5),
+        _row(queue=2, ivl=40),
+    ]
+    c = cluster_from_rows("tag:Med::TOP200", 5, rows)
+    assert c.n_new == 1
+    assert c.n_learn == 1
+    assert c.n_relearn == 1
+    assert c.n_young == 1
+    assert c.n_mature == 1
+    assert c.mean_difficulty == 0.0
+    fsrs = cluster_from_rows(
+        "tag:Med::TOP200",
+        2,
+        [
+            _row(difficulty=0.4, stability=12.0, retrievability=0.9),
+            _row(difficulty=0.6, stability=8.0, retrievability=0.7),
+        ],
+    )
+    assert fsrs.mean_difficulty == pytest.approx(0.5)
+    assert fsrs.mean_stability == pytest.approx(10.0)
+    assert fsrs.mean_retrievability == pytest.approx(0.8)
+    line = format_cluster_line(fsrs)
+    assert "Difficulty 0.50" in line
+    assert "Stability 10.0d" in line
+    assert "Retrievability 80%" in line
+
+
+def test_due_horizon_buckets():
+    rows = [
+        _row(queue=2, due=90),
+        _row(queue=2, due=100),
+        _row(queue=2, due=105),
+        _row(queue=2, due=120),
+        _row(queue=2, due=200),
+    ]
+    c = cluster_from_rows("tag:Med::TOP200", 5, rows, today=100)
+    assert c.due_overdue == 1
+    assert c.due_today == 1
+    assert c.due_week == 1
+    assert c.due_month == 1
+    assert c.due_later == 1
+    from addon.report_html import due_horizon_counts, format_report_html
+
+    html = format_report_html(
+        Report(clusters=[c], strengths=[c], weaknesses=[]),
+        dark=True,
+    )
+    assert "Future due" in html
+    assert "Overdue" in html
+    buckets = due_horizon_counts([c])
+    assert buckets[0] == ("Overdue", 1)
+
+
+def test_format_report_leaf_deck_scope():
+    scope = (
+        "Linguistics::Japanese::Vocabulary N#::"
+        "Takoboto Vocabulary N1 (advanced)::Takoboto Vocabulary N2 (almost there)"
+    )
+    c = cluster_from_rows(
+        'deck:"x"',
+        1,
+        [_row(deck_name=scope, tags="")],
+        label=scope,
+    )
+    text = format_report(
+        Report(
+            clusters=[c],
+            strengths=[c],
+            weaknesses=[],
+            mode=MODE_DECK,
+            scope=scope,
+        )
+    )
+    assert "This deck: Takoboto Vocabulary N2 (almost there)" in text
+    assert "Takoboto Vocabulary N1 (advanced)::" not in text
 
 
 def test_format_cluster_line_has_no_plumbing():

@@ -40,6 +40,8 @@ Beat 9: Desktop UX fixes. One timestamp (dock title only). Docks drag to ≤ ~25
 
 Beat 9b: **Lesson** button (prompt to grok.com, not card generation). Privacy mode B: sanitized weak/watch fronts on Lesson press only. **Grok** stays aggregates-only. Caps 100/200. Persistent `grok_anki_web` unchanged. See `out/beat9b-lesson.md`.
 
+Beat 10: Lesson 414 fix — copy prompt + bare `https://grok.com` (**PATH_CLIPBOARD_BARE**), in-panel Lesson + PDF export. Leaf deck labels. Anki-stats-style charts. See `out/beat10-lesson-stats.md`.
+
 ## Layout
 
 ```
@@ -48,7 +50,8 @@ addon/                  Anki add-on (symlink this folder)
   local_agg.py          in-process allowlisted + this-deck clusters
   sanitizer.py          aggregates-only grok.com prompt (Grok button)
   lesson.py             Lesson prompt: capped sanitized weak/watch fronts
-  open_grok.py          embed / external URL / clipboard
+  lesson_pdf.py         Lesson PDF (Qt print-to-PDF / Helvetica fallback)
+  open_grok.py          embed / external URL / clipboard / PATH_CLIPBOARD_BARE
   report_panel.py       Tools → Grok Tutor → Report + Grok + Export + Lesson
   report_html.py        local QTextBrowser HTML + CSS bars
   export_report.py      local markdown + JSON; reveal in file manager
@@ -73,6 +76,7 @@ out/beat7-ux-report.md
 out/beat8-ux.md
 out/beat9-ux.md
 out/beat9b-lesson.md
+out/beat10-lesson-stats.md
 TRACKER.md              live status + board URLs
 ```
 
@@ -259,6 +263,27 @@ anki -b "$ANKI_BASE"
 ```
 
 Gate: `out/beat9b-lesson.md`. Desktop live prove is on DESKTOP-L6JF65U (Forge).
+
+## Beat 10 — Lesson 414 + leaf labels + stats
+
+Same symlink. Restart Anki. Version `0.11.0-beat10`.
+
+- **Lesson** copies the prompt and loads **bare** `https://grok.com` in the Grok pane (`PATH_CLIPBOARD_BARE`). Never `?q=` with fronts (HTTP 414). Tooltip: paste Lesson (Ctrl+V). JS inject skipped.
+- Same press renders a **Lesson** section in the Tutor panel and writes a Lesson PDF next to report exports.
+- Privacy mode B unchanged. **Grok** still aggregates-only (short `?q=` OK).
+- Deck-path / `::` trees show the **leaf** name only; `Med::` tags stay hierarchical.
+- Report: strong/watch/weak strip, card mix, future-due bars, optional FSRS difficulty/stability/retrievability (read-only card fields).
+
+```sh
+GROK_ANKI_BEAT10_AUTO=1 \
+GROK_ANKI_BEAT10_DUMP=out/beat10-dump.txt \
+GROK_ANKI_BEAT10_WEB_DUMP=out/beat10-web-dump.txt \
+GROK_ANKI_BEAT10_PROOF=out/beat10-dock-proof.png \
+GROK_ANKI_BEAT10_EXPORT_DIR=out/beat10-export \
+anki -b "$ANKI_BASE"
+```
+
+Gate: `out/beat10-lesson-stats.md`. Desktop live prove is on DESKTOP-L6JF65U (Forge).
 
 ## Rules
 

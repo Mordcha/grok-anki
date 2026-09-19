@@ -29,6 +29,10 @@ def test_grouping_key_matches_aggregator():
         assert addon_grouping.collection_card_grouping_key(
             tags, deck
         ) == agg_grouping.collection_card_grouping_key(tags, deck)
+        assert addon_grouping.leaf_deck_label(deck) == agg_grouping.leaf_deck_label(deck)
+        assert addon_grouping.display_cluster_label(
+            tags[0] if tags else deck
+        ) == agg_grouping.display_cluster_label(tags[0] if tags else deck)
 
 
 def test_query_lists_match():

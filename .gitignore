@@ -73,3 +73,10 @@ out/*
 !out/beat9b-dock-proof.png
 !out/beat9b-dump.txt
 !out/beat9b-web-dump.txt
+
+!out/beat10-*.md
+!out/beat10-dock-proof.png
+!out/beat10-dump.txt
+!out/beat10-web-dump.txt
+!out/beat10-export/
+!out/beat10-export/**

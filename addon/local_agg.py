@@ -12,7 +12,13 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Protocol
 
-from .grouping import collection_card_grouping_key, deck_card_grouping_key, grouping_key
+from .grouping import (
+    collection_card_grouping_key,
+    deck_card_grouping_key,
+    display_cluster_label,
+    grouping_key,
+    leaf_deck_label,
+)
 from .queries import sample_queries
 
 # Caps (scheduling samples only — never note fields / card HTML).
@@ -37,6 +43,8 @@ COLLECTION_SCAN_QUERY = "collection"
 DUEISH_QUEUES = frozenset({1, 2, 3})
 # due is collection-relative day only for review / day-learn. Learn (1) is unix ts.
 DAY_DUE_QUEUES = frozenset({2, 3})
+# Anki Stats: young reviews have interval < 21 days.
+YOUNG_IVL = 21
 
 # Composite score cutoffs (see weakness_score / out/beat4-report-polish.md).
 STRONG_MAX = 2.0
@@ -53,6 +61,9 @@ class CardRow:
     tags: str | Sequence[str] = ""
     reps: int = 0
     due: int | None = None
+    difficulty: float | None = None
+    stability: float | None = None
+    retrievability: float | None = None
 
 
 class CardSource(Protocol):
@@ -74,6 +85,19 @@ class Cluster:
     due_load: float = 0.0
     overdue_frac: float = 0.0
     error: str | None = None
+    n_new: int = 0
+    n_learn: int = 0
+    n_relearn: int = 0
+    n_young: int = 0
+    n_mature: int = 0
+    mean_difficulty: float = 0.0
+    mean_stability: float = 0.0
+    mean_retrievability: float = 0.0
+    due_overdue: int = 0
+    due_today: int = 0
+    due_week: int = 0
+    due_month: int = 0
+    due_later: int = 0
 
 
 @dataclass(frozen=True)
@@ -230,6 +254,50 @@ def _overdue_count(rows: Sequence[CardRow], today: int | None) -> int:
     return n
 
 
+def _opt_mean(xs: Sequence[float]) -> float:
+    return sum(xs) / len(xs) if xs else 0.0
+
+
+def _card_mix(rows: Sequence[CardRow]) -> tuple[int, int, int, int, int]:
+    n_new = n_learn = n_relearn = n_young = n_mature = 0
+    for r in rows:
+        if r.queue == 0:
+            n_new += 1
+        elif r.queue == 1:
+            n_learn += 1
+        elif r.queue == 3:
+            n_relearn += 1
+        elif r.queue == 2:
+            if r.ivl < YOUNG_IVL:
+                n_young += 1
+            else:
+                n_mature += 1
+    return n_new, n_learn, n_relearn, n_young, n_mature
+
+
+def _due_horizon(
+    rows: Sequence[CardRow], today: int | None
+) -> tuple[int, int, int, int, int]:
+    overdue = today_n = week = month = later = 0
+    if today is None:
+        return overdue, today_n, week, month, later
+    for r in rows:
+        if r.queue not in DAY_DUE_QUEUES or r.due is None:
+            continue
+        delta = int(r.due) - int(today)
+        if delta < 0:
+            overdue += 1
+        elif delta == 0:
+            today_n += 1
+        elif delta <= 7:
+            week += 1
+        elif delta <= 30:
+            month += 1
+        else:
+            later += 1
+    return overdue, today_n, week, month, later
+
+
 def cluster_from_rows(
     query: str,
     count: int,
@@ -242,6 +310,11 @@ def cluster_from_rows(
     dueish = sum(1 for r in rows if r.queue in DUEISH_QUEUES)
     due_load = (dueish / sampled) if sampled else 0.0
     overdue_frac = (_overdue_count(rows, today) / sampled) if sampled else 0.0
+    n_new, n_learn, n_relearn, n_young, n_mature = _card_mix(rows)
+    due_overdue, due_today, due_week, due_month, due_later = _due_horizon(rows, today)
+    diffs = [float(r.difficulty) for r in rows if r.difficulty is not None]
+    stabs = [float(r.stability) for r in rows if r.stability is not None]
+    rets = [float(r.retrievability) for r in rows if r.retrievability is not None]
     return Cluster(
         query=query,
         label=label if label is not None else _label(query, rows),
@@ -254,6 +327,19 @@ def cluster_from_rows(
         mean_reps=_mean([float(r.reps) for r in rows]),
         due_load=due_load,
         overdue_frac=overdue_frac,
+        n_new=n_new,
+        n_learn=n_learn,
+        n_relearn=n_relearn,
+        n_young=n_young,
+        n_mature=n_mature,
+        mean_difficulty=_opt_mean(diffs),
+        mean_stability=_opt_mean(stabs),
+        mean_retrievability=_opt_mean(rets),
+        due_overdue=due_overdue,
+        due_today=due_today,
+        due_week=due_week,
+        due_month=due_month,
+        due_later=due_later,
     )
 
 
@@ -642,10 +728,11 @@ def collection_cap_header(cap: int | None = None) -> str:
 
 def format_cluster_line(cluster: Cluster) -> str:
     """UI line: label + human stats. No query=, no sampled/count."""
+    shown = display_cluster_label(cluster.label) or cluster.label
     if cluster.error:
-        return f"{cluster.label}  error={cluster.error}"
+        return f"{shown}  error={cluster.error}"
     bits = [
-        cluster.label,
+        shown,
         f"Average ease {cluster.mean_ease:.0f}",
         f"Lapses {cluster.mean_lapses:.2f}",
         f"Interval {cluster.mean_interval:.0f}d",
@@ -655,6 +742,12 @@ def format_cluster_line(cluster: Cluster) -> str:
         bits.append(f"Reviews {cluster.mean_reps:.1f}")
     if cluster.overdue_frac > 0:
         bits.append(f"Overdue {cluster.overdue_frac:.0%}")
+    if cluster.mean_difficulty > 0:
+        bits.append(f"Difficulty {cluster.mean_difficulty:.2f}")
+    if cluster.mean_stability > 0:
+        bits.append(f"Stability {cluster.mean_stability:.1f}d")
+    if cluster.mean_retrievability > 0:
+        bits.append(f"Retrievability {cluster.mean_retrievability:.0%}")
     bits.append(cluster_tier(cluster))
     return "  ".join(bits)
 
@@ -676,13 +769,25 @@ def format_cluster_debug(cluster: Cluster) -> str:
 def format_report(report: Report) -> str:
     lines = ["Grok Tutor report", ""]
     if report.mode == MODE_DECK:
-        lines.append(f"This deck: {report.scope}".rstrip())
+        scope = leaf_deck_label(report.scope) or report.scope
+        lines.append(f"This deck: {scope}".rstrip())
         if report.breakdown == BREAKDOWN_SUBDECK:
             lines.append("Subdecks included")
         lines.append("")
     else:
         lines.append("Collection")
         lines.append(collection_cap_header())
+        lines.append("")
+    mix = Counter(
+        cluster_tier(c) for c in report.clusters if c.error is None and c.count > 0
+    )
+    mix_bits = [
+        f"{name} {mix[name]}"
+        for name in ("strong", "watch", "weak", "new")
+        if mix.get(name)
+    ]
+    if mix_bits:
+        lines.append("  ".join(mix_bits))
         lines.append("")
     signal = has_review_signal(report.clusters)
 
@@ -879,6 +984,7 @@ class AnkiColSource:
             deck_name = col.decks.name(card.did)  # type: ignore[attr-defined]
             reps_raw = getattr(card, "reps", 0)
             due_raw = getattr(card, "due", None)
+            difficulty, stability, retrievability = _fsrs_from_card(col, card)
             out.append(
                 CardRow(
                     queue=int(card.queue),
@@ -889,6 +995,48 @@ class AnkiColSource:
                     tags=str(tags or ""),
                     reps=int(reps_raw) if reps_raw is not None else 0,
                     due=int(due_raw) if due_raw is not None else None,
+                    difficulty=difficulty,
+                    stability=stability,
+                    retrievability=retrievability,
                 )
             )
         return out
+
+
+def _fsrs_num(val: object) -> float | None:
+    if callable(val):
+        try:
+            val = val()
+        except Exception:
+            return None
+    if isinstance(val, bool) or not isinstance(val, (int, float)):
+        return None
+    return float(val)
+
+
+def _fsrs_from_card(col: object, card: object) -> tuple[float | None, float | None, float | None]:
+    """Read-only FSRS fields if present. Never writes. Missing → None."""
+    d = s = r = None
+    ms = getattr(card, "memory_state", None)
+    if ms is not None:
+        d = _fsrs_num(getattr(ms, "difficulty", None))
+        s = _fsrs_num(getattr(ms, "stability", None))
+    if d is None:
+        d = _fsrs_num(getattr(card, "difficulty", None))
+    if s is None:
+        s = _fsrs_num(getattr(card, "stability", None))
+    r = _fsrs_num(getattr(card, "retrievability", None))
+    if r is None:
+        sched = getattr(col, "sched", None)
+        for name in ("card_retrievability", "retrievability"):
+            fn = getattr(sched, name, None)
+            if not callable(fn):
+                continue
+            try:
+                raw = fn(card)
+            except Exception:
+                raw = None
+            r = _fsrs_num(raw)
+            if r is not None:
+                break
+    return d, s, r

@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
+from .grouping import leaf_deck_label
 from .local_agg import (
     BREAKDOWN_SUBDECK,
     MODE_DECK,
@@ -32,6 +33,7 @@ ENV_EXPORT_DIR = "GROK_ANKI_BEAT5_EXPORT_DIR"
 ENV_EXPORT_DIR_BEAT7 = "GROK_ANKI_BEAT7_EXPORT_DIR"
 ENV_EXPORT_DIR_BEAT8 = "GROK_ANKI_BEAT8_EXPORT_DIR"
 ENV_EXPORT_DIR_BEAT9 = "GROK_ANKI_BEAT9_EXPORT_DIR"
+ENV_EXPORT_DIR_BEAT10 = "GROK_ANKI_BEAT10_EXPORT_DIR"
 FILENAME_PREFIX = "grok-tutor-report"
 EXPORTS_SUBDIR = "grok-anki-exports"
 
@@ -40,6 +42,7 @@ EXPORTS_SUBDIR = "grok-anki-exports"
 class ExportResult:
     markdown_path: Path
     json_path: Path
+    lesson_pdf_path: Path | None = None
 
 
 def default_export_dir(*, anki_base: str | Path | None = None) -> Path:
@@ -49,7 +52,8 @@ def default_export_dir(*, anki_base: str | Path | None = None) -> Path:
     AUTO: GROK_ANKI_BEAT5_EXPORT_DIR wins; no dialog.
     """
     env = (
-        os.environ.get(ENV_EXPORT_DIR_BEAT9)
+        os.environ.get(ENV_EXPORT_DIR_BEAT10)
+        or os.environ.get(ENV_EXPORT_DIR_BEAT9)
         or os.environ.get(ENV_EXPORT_DIR_BEAT8)
         or os.environ.get(ENV_EXPORT_DIR_BEAT7)
         or os.environ.get(ENV_EXPORT_DIR)
@@ -74,7 +78,8 @@ def format_export_markdown(report: Report) -> str:
     """Always quiet. No Sample counts, no query=, no n=sampled/count."""
     lines = ["# Grok Tutor report", ""]
     if report.mode == MODE_DECK:
-        lines.append(f"This deck: {report.scope}".rstrip())
+        scope = leaf_deck_label(report.scope) or report.scope
+        lines.append(f"This deck: {scope}".rstrip())
         if report.breakdown == BREAKDOWN_SUBDECK:
             lines.append("Subdecks included")
         lines.append("")
@@ -108,8 +113,10 @@ def format_export_markdown(report: Report) -> str:
 
 def cluster_record(cluster: Cluster) -> dict[str, object]:
     """JSON object: label + counts/rates + score + tier. Never query/fields/HTML."""
+    from .grouping import display_cluster_label
+
     rec: dict[str, object] = {
-        "label": cluster.label,
+        "label": display_cluster_label(cluster.label) or cluster.label,
         "count": cluster.count,
         "dueish": cluster.dueish,
         "mean_ease": cluster.mean_ease,
@@ -118,9 +125,21 @@ def cluster_record(cluster: Cluster) -> dict[str, object]:
         "mean_reps": cluster.mean_reps,
         "due_load": cluster.due_load,
         "overdue_frac": cluster.overdue_frac,
+        "n_new": cluster.n_new,
+        "n_learn": cluster.n_learn,
+        "n_relearn": cluster.n_relearn,
+        "n_young": cluster.n_young,
+        "n_mature": cluster.n_mature,
+        "mean_difficulty": cluster.mean_difficulty,
+        "mean_stability": cluster.mean_stability,
+        "mean_retrievability": cluster.mean_retrievability,
         "score": weakness_score(cluster),
         "tier": cluster_tier(cluster),
     }
+    shown = display_cluster_label(cluster.label) or cluster.label
+    rec["label"] = shown
+    if shown != cluster.label:
+        rec["label_full"] = cluster.label
     if cluster.error:
         rec["error"] = cluster.error
     return rec
@@ -190,10 +209,16 @@ def export_report(
     *,
     now: datetime | None = None,
     anki_base: str | Path | None = None,
+    lesson=None,
 ) -> ExportResult:
     dest = Path(dest_dir) if dest_dir is not None else default_export_dir(anki_base=anki_base)
     dest.mkdir(parents=True, exist_ok=True)
     stem = timestamped_stem(now)
     md = export_markdown(report, dest / f"{stem}.md")
     js = export_json(report, dest / f"{stem}.json")
-    return ExportResult(markdown_path=md, json_path=js)
+    pdf = None
+    if lesson is not None:
+        from .lesson_pdf import export_lesson_pdf
+
+        pdf = export_lesson_pdf(lesson, dest, now=now, stem=stem.replace("report", "lesson"))
+    return ExportResult(markdown_path=md, json_path=js, lesson_pdf_path=pdf)

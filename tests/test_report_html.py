@@ -20,7 +20,10 @@ from addon.report_html import (
     _h_bar,
     _stacked_bar,
     apply_bar_theme,
+    card_mix_counts,
+    due_horizon_counts,
     due_load_bars,
+    format_lesson_html,
     format_report_html,
     html_looks_like_field_leak,
     is_near_white,
@@ -109,8 +112,14 @@ def test_html_charts_tier_mix_and_due_load():
     report = _pair_report()
     html = format_report_html(report, dark=True)
     assert "Tier mix" in html
+    assert "Card mix" in html
+    assert "Future due" in html
     assert "Due soon by cluster" in html
     assert "bgcolor=" in html
+    mix_cards = card_mix_counts(report.clusters)
+    assert mix_cards
+    names = {n for n, _ in mix_cards}
+    assert "Young" in names or "Mature" in names
     mix = tier_mix_counts(report.clusters)
     names = {n for n, _ in mix}
     assert "strong" in names
@@ -220,7 +229,8 @@ def test_html_subdeck_details_sections():
     assert "<details" in html
     assert "<summary>" in html
     assert "Subdecks" in html
-    assert "PA::Radiology" in html
+    assert "Radiology" in html
+    assert 'title="PA::Radiology"' in html
     assert "includes subdecks" in html
     assert "Library sample" not in html
     assert "query=" not in html
@@ -244,6 +254,58 @@ def test_html_escapes_label_no_field_tag():
     assert "src=" not in html or "&quot;" in html
     assert "card.png" in html  # escaped text, not a tag
     assert "<img src=" not in html
+
+
+def test_html_leaf_deck_header_takoboto():
+    scope = (
+        "Linguistics 月::Japanese あ::Vocabulary N#::"
+        "Takoboto Vocabulary N1 (advanced)::Takoboto Vocabulary N2 (almost there)"
+    )
+    c = cluster_from_rows(
+        f'deck:"{scope}" -deck:"{scope}::*"',
+        2,
+        [_row(deck_name=scope, tags="")] * 2,
+        label=scope,
+    )
+    report = Report(
+        clusters=[c],
+        strengths=[c],
+        weaknesses=[],
+        mode=MODE_DECK,
+        scope=scope,
+        breakdown=BREAKDOWN_SUBDECK,
+    )
+    html = format_report_html(report, dark=True)
+    assert "Takoboto Vocabulary N2 (almost there)" in html
+    assert 'title="' in html
+    assert scope in html
+    assert "#eeeeee" not in html.lower()
+    assert "This deck:" in html
+    # full tree is tooltip-only, not the visible This-deck text dump as the sole label
+    assert html.count(scope) >= 1
+
+
+def test_html_lesson_section_after_press():
+    from addon.lesson import LessonResult
+
+    report = _pair_report()
+    lesson = LessonResult(
+        prompt="x",
+        pool=12,
+        sent=2,
+        cap=100,
+        fronts=("alpha", "beta"),
+        labeled_fronts=(("Med::watch", "alpha"), ("Med::watch", "beta")),
+    )
+    html = format_report_html(report, lesson=lesson, dark=True)
+    assert "<h2>Lesson</h2>" in html
+    assert "alpha" in html
+    assert "beta" in html
+    assert "cap 100" in html
+    section = format_lesson_html(lesson)
+    assert "Sanitized fronts" in section
+    bare = format_report_html(report, dark=True)
+    assert "<h2>Lesson</h2>" not in bare
 
 
 def test_html_no_review_signal():
