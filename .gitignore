@@ -80,3 +80,11 @@ out/*
 !out/beat10-web-dump.txt
 !out/beat10-export/
 !out/beat10-export/**
+
+!out/beat11-*.md
+!out/beat11-dock-proof.png
+!out/beat11-dump.txt
+!out/beat11-web-dump.txt
+!out/beat11-desktop-prove.bat
+!out/beat11-export/
+!out/beat11-export/**

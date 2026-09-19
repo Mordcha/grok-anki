@@ -34,6 +34,7 @@ ENV_EXPORT_DIR_BEAT7 = "GROK_ANKI_BEAT7_EXPORT_DIR"
 ENV_EXPORT_DIR_BEAT8 = "GROK_ANKI_BEAT8_EXPORT_DIR"
 ENV_EXPORT_DIR_BEAT9 = "GROK_ANKI_BEAT9_EXPORT_DIR"
 ENV_EXPORT_DIR_BEAT10 = "GROK_ANKI_BEAT10_EXPORT_DIR"
+ENV_EXPORT_DIR_BEAT11 = "GROK_ANKI_BEAT11_EXPORT_DIR"
 FILENAME_PREFIX = "grok-tutor-report"
 EXPORTS_SUBDIR = "grok-anki-exports"
 
@@ -52,7 +53,8 @@ def default_export_dir(*, anki_base: str | Path | None = None) -> Path:
     AUTO: GROK_ANKI_BEAT5_EXPORT_DIR wins; no dialog.
     """
     env = (
-        os.environ.get(ENV_EXPORT_DIR_BEAT10)
+        os.environ.get(ENV_EXPORT_DIR_BEAT11)
+        or os.environ.get(ENV_EXPORT_DIR_BEAT10)
         or os.environ.get(ENV_EXPORT_DIR_BEAT9)
         or os.environ.get(ENV_EXPORT_DIR_BEAT8)
         or os.environ.get(ENV_EXPORT_DIR_BEAT7)

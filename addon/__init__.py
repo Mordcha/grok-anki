@@ -1,4 +1,4 @@
-# Beat 10: Lesson clipboard + bare grok.com (no ?q= 414). Persistent grok_anki_web unchanged.
+# Beat 11: top-level Grok Tutor menubar + inline-SVG report charts. Persistent grok_anki_web unchanged.
 # No collection writes. No OE. Grok button stays aggregates-only.
 
 from __future__ import annotations

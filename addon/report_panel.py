@@ -79,7 +79,7 @@ from .open_grok import (
     open_sanitized,
 )
 from .put_back import make_put_back_button
-from .report_html import format_report_html
+from .report_html import CHART_RENDERER, format_report_html
 from .sanitizer import build_prompt
 from .web_profile import grok_web_storage_path
 
@@ -106,6 +106,7 @@ _did_setup = False
 _last_narrow: tuple[int, int, float] | None = None
 _last_lesson: LessonResult | None = None
 _last_report = None
+_last_html: str | None = None
 
 
 if QTextBrowser is not None:
@@ -170,6 +171,7 @@ def _env_first(*names: str) -> str:
 
 def _auto_env() -> bool:
     keys = (
+        "GROK_ANKI_BEAT11_AUTO",
         "GROK_ANKI_BEAT10_AUTO",
         "GROK_ANKI_BEAT9B_AUTO",
         "GROK_ANKI_BEAT9_AUTO",
@@ -279,6 +281,9 @@ def _mark_updated() -> str:
 
 
 def _set_report_text(plain: str, rich: str | None = None) -> None:
+    global _last_html
+    if rich:
+        _last_html = rich
     if _text is None:
         return
     if rich and hasattr(_text, "setHtml"):
@@ -325,7 +330,8 @@ def _allow_wrap(text) -> None:
     try:
         from aqt.qt import QTextOption
 
-        text.setWordWrapMode(QTextOption.WrapMode.WrapAnywhere)
+        # WordWrap + <wbr> at ::. Letter-wrap was stacking Card mix and orphaning ).
+        text.setWordWrapMode(QTextOption.WrapMode.WordWrap)
     except Exception:
         pass
     try:
@@ -381,10 +387,17 @@ def _chrome_dump() -> str:
         f"min_width={_dock.minimumWidth() if _dock is not None else DOCK_MIN_WIDTH}",
         f"dock_min_const={DOCK_MIN_WIDTH}",
         f"tools_menu={TOOLS_MENU}",
+        f"chart_renderer={CHART_RENDERER}",
         "status_flash=0",
         "status_widget=0",
         f"web_profile={grok_web_storage_path(_anki_base())}",
     ]
+    try:
+        from .tutor_menu import menu_dump_lines
+
+        lines.extend(menu_dump_lines())
+    except Exception as e:
+        lines.append(f"menu_dump_error={type(e).__name__}")
     if _dock is not None:
         lines.append(f"dock_title={_dock.windowTitle()}")
         lines.append(f"floating={int(bool(_dock.isFloating()))}")
@@ -423,8 +436,10 @@ def _chrome_dump() -> str:
                 f"visible={int(btn.isVisible())}"
             )
     lines.append("--- html ---")
-    if _text is not None:
+    html = _last_html
+    if not html and _text is not None:
         html = _text.toHtml() if hasattr(_text, "toHtml") else _text.toPlainText()
+    if html:
         lines.append(html)
     return "\n".join(lines) + "\n"
 
@@ -442,7 +457,11 @@ def _lesson_dump_paths() -> set[str]:
 
 
 def _chrome_sidecar_path() -> str:
-    dest = os.environ.get("GROK_ANKI_BEAT10_CHROME_DUMP") or ""
+    dest = (
+        os.environ.get("GROK_ANKI_BEAT11_CHROME_DUMP")
+        or os.environ.get("GROK_ANKI_BEAT10_CHROME_DUMP")
+        or ""
+    )
     if dest:
         return dest
     beat10 = os.environ.get("GROK_ANKI_BEAT10_DUMP") or ""
@@ -467,6 +486,7 @@ def _write_dump() -> None:
     # Never write to GROK_ANKI_BEAT10_DUMP or GROK_ANKI_BEAT9B_DUMP.
     _write_chrome_sidecar()
     dump = _env_first(
+        "GROK_ANKI_BEAT11_DUMP",
         "GROK_ANKI_BEAT9_DUMP",
         "GROK_ANKI_BEAT8_DUMP",
         "GROK_ANKI_BEAT7_DUMP",
@@ -477,6 +497,7 @@ def _write_dump() -> None:
         return
     try:
         if _env_first(
+            "GROK_ANKI_BEAT11_DUMP",
             "GROK_ANKI_BEAT9_DUMP",
             "GROK_ANKI_BEAT8_DUMP",
             "GROK_ANKI_BEAT7_DUMP",
@@ -527,6 +548,7 @@ def _set_mode(mode: str) -> None:
 def _grab_proof(path: str | None = None) -> None:
     """AUTO prove: grab mw after optional narrow resize. No collection writes."""
     dest_s = path or _env_first(
+        "GROK_ANKI_BEAT11_PROOF",
         "GROK_ANKI_BEAT10_PROOF",
         "GROK_ANKI_BEAT9B_PROOF",
         "GROK_ANKI_BEAT9_PROOF",
@@ -543,7 +565,8 @@ def _grab_proof(path: str | None = None) -> None:
             _dock.setVisible(True)
             _dock.raise_()
         narrow_on = (
-            os.environ.get("GROK_ANKI_BEAT9_NARROW") == "1"
+            os.environ.get("GROK_ANKI_BEAT11_NARROW") == "1"
+            or os.environ.get("GROK_ANKI_BEAT9_NARROW") == "1"
             or _beat9()
             or os.environ.get("GROK_ANKI_BEAT8_NARROW") == "1"
         )
@@ -871,8 +894,10 @@ def setup() -> None:
     auto_beat9 = os.environ.get("GROK_ANKI_BEAT9_AUTO") == "1"
     auto_beat9b = os.environ.get("GROK_ANKI_BEAT9B_AUTO") == "1"
     auto_beat10 = os.environ.get("GROK_ANKI_BEAT10_AUTO") == "1"
+    auto_beat11 = os.environ.get("GROK_ANKI_BEAT11_AUTO") == "1"
     auto_proof = bool(
         _env_first(
+            "GROK_ANKI_BEAT11_PROOF",
             "GROK_ANKI_BEAT10_PROOF",
             "GROK_ANKI_BEAT9B_PROOF",
             "GROK_ANKI_BEAT9_PROOF",
@@ -882,6 +907,7 @@ def setup() -> None:
         ).strip()
     )
     mode_env = _env_first(
+        "GROK_ANKI_BEAT11_MODE",
         "GROK_ANKI_BEAT10_MODE",
         "GROK_ANKI_BEAT9B_MODE",
         "GROK_ANKI_BEAT9_MODE",
@@ -900,6 +926,7 @@ def setup() -> None:
         or auto_beat9
         or auto_beat9b
         or auto_beat10
+        or auto_beat11
         or auto_proof
     ):
         from aqt import gui_hooks
@@ -917,9 +944,10 @@ def setup() -> None:
                 open_in_grok()
             if auto_beat9b or auto_beat10:
                 open_lesson()
-            if auto_beat5 or auto_beat7 or auto_beat8 or auto_beat9 or auto_beat10:
+            if auto_beat5 or auto_beat7 or auto_beat8 or auto_beat9 or auto_beat10 or auto_beat11:
                 export_current()
             delay_raw = _env_first(
+                "GROK_ANKI_BEAT11_PROOF_DELAY_MS",
                 "GROK_ANKI_BEAT10_PROOF_DELAY_MS",
                 "GROK_ANKI_BEAT9B_PROOF_DELAY_MS",
                 "GROK_ANKI_BEAT9_PROOF_DELAY_MS",
@@ -938,7 +966,7 @@ def setup() -> None:
             ) == "1" or (auto_beat7 and os.environ.get("GROK_ANKI_BEAT7_FLOAT") == "1")
             if float_on:
                 QTimer.singleShot(max(0, delay) + 400, _float_then_grab)
-            if auto_beat9 or auto_beat9b or auto_beat10:
+            if auto_beat9 or auto_beat9b or auto_beat10 or auto_beat11:
                 extra = 400 if float_on else 0
                 QTimer.singleShot(max(0, delay) + extra + 1800, mw.close)
 

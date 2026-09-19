@@ -1,4 +1,4 @@
-"""One Tools → Grok Tutor submenu. Report / Grok pane / This deck / Dock side."""
+"""Top-level Grok Tutor menubar menu (after Help). Report / Grok pane / This deck / Dock side."""
 
 from __future__ import annotations
 
@@ -21,15 +21,84 @@ _actions: dict[str, QAction] = {}
 _did_setup = False
 
 
+def _insert_after_help(menubar, menu: QMenu) -> None:
+    """Place Grok Tutor after Help, like AnKing. Falls back to addMenu (end)."""
+    help_menu = getattr(mw.form, "menuHelp", None)
+    if help_menu is None:
+        menubar.addMenu(menu)
+        return
+    help_action = help_menu.menuAction()
+    actions = list(menubar.actions())
+    try:
+        idx = actions.index(help_action)
+    except ValueError:
+        menubar.addMenu(menu)
+        return
+    if idx + 1 < len(actions):
+        menubar.insertMenu(actions[idx + 1], menu)
+    else:
+        menubar.addMenu(menu)
+
+
 def grok_tutor_menu() -> QMenu:
     global _menu
     if _menu is not None:
         return _menu
-    menu = mw.form.menuTools.addMenu(TOOLS_MENU)
+    menubar = mw.form.menubar
+    menu = QMenu(TOOLS_MENU, menubar)
     menu.setObjectName("grok_anki_tutor_menu")
     menu.setTitle(TOOLS_MENU)
+    _insert_after_help(menubar, menu)
     _menu = menu
     return menu
+
+
+def menu_dump_lines() -> list[str]:
+    """AUTO prove: menubar parent, not Tools."""
+    lines = [
+        "menu_objectName=grok_anki_tutor_menu",
+        f"menu_title={TOOLS_MENU}",
+    ]
+    if _menu is None:
+        lines.append("menu_parent=missing")
+        lines.append("menu_under_tools=1")
+        lines.append("menu_under_menubar=0")
+        return lines
+    parent = _menu.parent()
+    pname = ""
+    pclass = ""
+    if parent is not None:
+        pname = parent.objectName() or ""
+        pclass = type(parent).__name__
+    lines.append(f"menu_parent={pname or pclass}")
+    lines.append(f"menu_parent_class={pclass}")
+    under_tools = 0
+    under_bar = 0
+    try:
+        tools = getattr(mw.form, "menuTools", None)
+        if tools is not None and parent is tools:
+            under_tools = 1
+        if tools is not None:
+            for act in tools.actions():
+                if act.menu() is _menu:
+                    under_tools = 1
+                    break
+    except Exception:
+        pass
+    try:
+        bar = getattr(mw.form, "menubar", None)
+        if bar is not None and parent is bar:
+            under_bar = 1
+        if bar is not None:
+            for act in bar.actions():
+                if act.menu() is _menu:
+                    under_bar = 1
+                    break
+    except Exception:
+        pass
+    lines.append(f"menu_under_tools={under_tools}")
+    lines.append(f"menu_under_menubar={under_bar}")
+    return lines
 
 
 def add_tutor_action(action: QAction, name: str) -> None:

@@ -1,8 +1,8 @@
-"""Button labels, hover tooltips, Tools submenu spec. Qt-free so unit tests can smoke them."""
+"""Button labels, hover tooltips, menubar spec. Qt-free so unit tests can smoke them."""
 
 from __future__ import annotations
 
-HUMAN_VERSION = "0.11.0-beat10"
+HUMAN_VERSION = "0.12.0-beat11"
 
 # Narrow enough that the user can drag the dock to ≤ ~25% of the main window.
 # Beat 8 was 200; owner rejected that as still too wide. Inner widgets must
@@ -75,7 +75,8 @@ MENU_THIS_DECK = "This deck"
 MENU_DOCK_LEFT = "Dock left"
 MENU_DOCK_RIGHT = "Dock right"
 
-# Single Tools submenu. These must not appear as sibling top-level Tools entries.
+# Top-level Anki menubar (after Help, AnKing pattern). Not under Tools.
+# These must not appear as sibling top-level Tools entries.
 TOOLS_MENU_ACTIONS: tuple[str, ...] = (
     MENU_REPORT,
     MENU_GROK_PANE,
@@ -104,7 +105,7 @@ SECONDARY_BUTTONS: tuple[str, ...] = (BTN_GROK, BTN_REFRESH, BTN_PUT_BACK)
 
 def tools_menu_spec() -> dict[str, object]:
     return {
-        "parent": "Tools",
+        "parent": "menubar",
         "submenu": TOOLS_MENU,
         "items": list(TOOLS_MENU_ACTIONS),
         "top_level_removed": list(FORBIDDEN_TOOLS_TOP_LEVEL),

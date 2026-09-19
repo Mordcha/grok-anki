@@ -42,6 +42,8 @@ Beat 9b: **Lesson** button (prompt to grok.com, not card generation). Privacy mo
 
 Beat 10: Lesson 414 fix — copy prompt + bare `https://grok.com` (**PATH_CLIPBOARD_BARE**), in-panel Lesson + PDF export. Leaf deck labels. Anki-stats-style charts. See `out/beat10-lesson-stats.md`.
 
+Beat 11: **Grok Tutor** on the Anki menubar (after Help, not under Tools). Report charts are **inline SVG** (Card mix + Future due) with a legend; no labels inside bar segments. Tag prefix strip, alert-style Strong/Watch/Weak badges, subdeck dedupe. See `out/beat11-visual.md`.
+
 ## Layout
 
 ```
@@ -52,13 +54,13 @@ addon/                  Anki add-on (symlink this folder)
   lesson.py             Lesson prompt: capped sanitized weak/watch fronts
   lesson_pdf.py         Lesson PDF (Qt print-to-PDF / Helvetica fallback)
   open_grok.py          embed / external URL / clipboard / PATH_CLIPBOARD_BARE
-  report_panel.py       Tools → Grok Tutor → Report + Grok + Export + Lesson
-  report_html.py        local QTextBrowser HTML + CSS bars
+  report_panel.py       menubar Grok Tutor → Report + Grok + Export + Lesson
+  report_html.py        local QTextBrowser HTML + inline-SVG charts
   export_report.py      local markdown + JSON; reveal in file manager
   web_profile.py        QWebEngine persistent storage path (`grok_anki_web`)
   prefs.py              dock side JSON under Anki base (`grok_anki_prefs.json`)
-  chrome.py             button labels / tooltips / Tools submenu spec
-  tutor_menu.py         one Tools → Grok Tutor QMenu
+  chrome.py             button labels / tooltips / menubar spec
+  tutor_menu.py         top-level Grok Tutor QMenu (after Help)
   dock_chrome.py        min width, side, title-bar Close/Float tooltips
   put_back.py           floating dock re-attach control
   grouping.py / queries.py  vendored from aggregator/
@@ -77,6 +79,7 @@ out/beat8-ux.md
 out/beat9-ux.md
 out/beat9b-lesson.md
 out/beat10-lesson-stats.md
+out/beat11-visual.md
 TRACKER.md              live status + board URLs
 ```
 
@@ -105,7 +108,7 @@ mkdir "%APPDATA%\Anki2\addons21\grok_anki_spike1"
 xcopy /E /I C:\path\to\grok-anki\addon "%APPDATA%\Anki2\addons21\grok_anki_spike1"
 ```
 
-Restart Anki. **Tools → Grok Tutor → Grok pane** shows or hides the dock. The dock loads `https://grok.com`. Click again to hide.
+Restart Anki. **Grok Tutor → Grok pane** (main menubar, after Help) shows or hides the dock. The dock loads `https://grok.com`. Click again to hide.
 
 If `QWebEngineView` cannot import or start: menu still exists; Anki shows an 8s tooltip hard-block. There is no other embed. Gate notes: `out/spike1-qwebengine.md`.
 
@@ -129,8 +132,8 @@ python3 -m venv .venv
 
 Same symlink as Spike 1. Restart Anki.
 
-- **Tools → Grok Tutor → Report** — native dock: Strengths / Weaknesses (+ human labels, local charts). Primary **Export** / **This deck** / **Collection** / **Lesson**; secondary **Grok** + **Refresh**. Sampling caps internally; Sample counts hidden unless `GROK_ANKI_SHOW_SAMPLES=1`.
-- **Tools → Grok Tutor → Grok pane** — still grok.com; independent. Report works if WebEngine fails.
+- **Grok Tutor → Report** (menubar after Help as of Beat 11; was Tools in Beat 2–10) — native dock: Strengths / Weaknesses (+ human labels, local charts). Primary **Export** / **This deck** / **Collection** / **Lesson**; secondary **Grok** + **Refresh**. Sampling caps internally; Sample counts hidden unless `GROK_ANKI_SHOW_SAMPLES=1`.
+- **Grok Tutor → Grok pane** — still grok.com; independent. Report works if WebEngine fails.
 - Reviewer: thin **Grok card** strip with deck, tag names, ease, interval, lapses (no field text).
 
 Bot smoke expect (new cards): Strengths/Weaknesses show `(no review signal yet)`. With `GROK_ANKI_SHOW_SAMPLES=1`, plumbing lists GrokTutor smoke queries at count=2.
@@ -203,7 +206,7 @@ Gate: `out/beat7-ux-report.md`. Desktop live prove is on DESKTOP-L6JF65U (Forge)
 Same symlink. Restart Anki. Version `0.8.0-beat8`.
 
 - Docks: `setMinimumWidth(200)` on report + Grok pane so the user can drag to ≤ ~25% of a typical main window (Beat 7 was 320/360).
-- **Tools → Grok Tutor** one submenu: Report, Grok pane, This deck, Dock left, Dock right. No sibling top-level Tools entries.
+- **Tools → Grok Tutor** one submenu (Beat 11 moves this to the main menubar after Help): Report, Grok pane, This deck, Dock left, Dock right. No sibling top-level Tools entries.
 - Dock side Left/Right persists in `$ANKI_BASE/grok_anki_prefs.json` (default **right**). Not inside `grok_anki_web`.
 - Title-bar Close + Float/undock: short Qt tooltips on `qt_dockwidget_closebutton` / `qt_dockwidget_floatbutton` while docked. Native floating title bars are OS-drawn (see gate).
 - Refresh cue is quiet: `Grok Tutor report · HH:MM:SS` in the dock title / status. **No yellow flash.**
@@ -284,6 +287,27 @@ anki -b "$ANKI_BASE"
 ```
 
 Gate: `out/beat10-lesson-stats.md`. Desktop live prove is on DESKTOP-L6JF65U (Forge).
+
+## Beat 11 — menubar + visual report
+
+Same symlink. Restart Anki. Version `0.12.0-beat11`.
+
+- **Grok Tutor** is a top-level menu (after Help), not nested under Tools. Same actions: Report / Grok pane / This deck / Dock left / Dock right.
+- Card mix + Future due are **inline SVG** (renderer `inline-svg`) with a PNG data-URI twin so QTextBrowser paints them. Legend under the bar (color · name · count). No text inside segments.
+- Grouping copy says **tags** / **subdecks** / **decks**, not cluster. Shared `Med::Endeavor::` heads are stripped; `Med::TOP200` stays.
+- Strong / Watch / Weak are alert chips; badge wraps under the title in a narrow dock.
+- Subdeck blocks that only restate the parent leaf are omitted.
+
+```sh
+GROK_ANKI_BEAT11_AUTO=1 \
+GROK_ANKI_BEAT11_DUMP=out/beat11-dump.txt \
+GROK_ANKI_BEAT11_WEB_DUMP=out/beat11-web-dump.txt \
+GROK_ANKI_BEAT11_PROOF=out/beat11-dock-proof.png \
+GROK_ANKI_BEAT11_EXPORT_DIR=out/beat11-export \
+anki -b "$ANKI_BASE"
+```
+
+Gate: `out/beat11-visual.md`. Desktop live prove is on DESKTOP-L6JF65U (Forge).
 
 ## Rules
 

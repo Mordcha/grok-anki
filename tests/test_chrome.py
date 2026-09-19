@@ -46,8 +46,8 @@ from addon.chrome import (
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def test_version_beat10():
-    assert HUMAN_VERSION == "0.11.0-beat10"
+def test_version_beat11():
+    assert HUMAN_VERSION == "0.12.0-beat11"
     data = json.loads((ROOT / "addon/manifest.json").read_text(encoding="utf-8"))
     assert data["human_version"] == HUMAN_VERSION
 
@@ -126,7 +126,7 @@ def test_min_width_lets_user_drag_to_quarter():
 
 def test_tools_submenu_structure():
     spec = tools_menu_spec()
-    assert spec["parent"] == "Tools"
+    assert spec["parent"] == "menubar"
     assert spec["submenu"] == "Grok Tutor"
     assert spec["items"] == [
         "Report",
@@ -171,9 +171,13 @@ def test_no_sibling_top_level_tools_addaction():
                 continue
             assert f'QAction("{name}"' not in src
     menu_src = (ROOT / "addon/tutor_menu.py").read_text(encoding="utf-8")
-    assert "addMenu" in menu_src
+    assert "addMenu" in menu_src or "insertMenu" in menu_src
     assert "Grok Tutor" in menu_src
     assert "menuTools.addAction" not in menu_src
+    assert "menuTools.addMenu" not in menu_src
+    assert "menubar" in menu_src
+    assert "grok_anki_tutor_menu" in menu_src
+    assert "menuHelp" in menu_src
 
 
 def test_single_timestamp_helper_dock_title_only():
@@ -244,10 +248,17 @@ def test_report_panel_toolbar_order_and_grok_label():
     assert "open_sanitized" not in lesson_fn
     assert "grok_prompt_url" not in lesson_fn
     assert "open_sanitized(lesson" not in src
+    assert "GROK_ANKI_BEAT11_AUTO" in src
+    assert "GROK_ANKI_BEAT11_DUMP" in src
+    assert "GROK_ANKI_BEAT11_PROOF" in src
     assert "GROK_ANKI_BEAT10_AUTO" in src
     assert "GROK_ANKI_BEAT10_DUMP" in src
     assert "GROK_ANKI_BEAT10_CHROME_DUMP" in src
     assert ".chrome.txt" in src
+    assert "menu_dump_lines" in src
+    assert "CHART_RENDERER" in src
+    assert "WordWrap" in src
+    assert "WrapAnywhere" not in src
     write_fn = src[src.find("def _write_dump") : src.find("def refresh")]
     env_at = write_fn.find("_env_first(")
     assert env_at > 0

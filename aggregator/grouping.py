@@ -55,6 +55,98 @@ def display_cluster_label(name: str | None) -> str:
     return leaf_deck_label(s)
 
 
+# Repeated schema heads that add no unique identity once siblings share them.
+KNOWN_REDUNDANT_HEADS: tuple[str, ...] = ("Med::Endeavor::",)
+
+
+def _hierarchical_parts(label: str) -> list[str]:
+    return [p for p in str(label or "").split("::") if p != ""]
+
+
+def shared_label_prefix(labels: Sequence[str]) -> str:
+    """Longest shared `seg::seg::` head across labels, or empty.
+
+    Never consumes a label's last remaining segment (keeps Med::TOP200 intact
+    when stripping would leave a single token / empty).
+    """
+    hier = [str(x or "").strip() for x in labels if "::" in str(x or "")]
+    if len(hier) < 2:
+        return ""
+    parts_list = [_hierarchical_parts(h) for h in hier]
+    parts_list = [p for p in parts_list if p]
+    if len(parts_list) < 2:
+        return ""
+    common: list[str] = []
+    for segs in zip(*parts_list):
+        if len(set(segs)) == 1:
+            common.append(segs[0])
+        else:
+            break
+    if not common:
+        return ""
+    min_len = min(len(p) for p in parts_list)
+    strip_n = min(len(common), min_len - 1)
+    if strip_n <= 0:
+        return ""
+    return "::".join(common[:strip_n]) + "::"
+
+
+def strip_shared_label_prefix(labels: Sequence[str]) -> list[str]:
+    """Drop a shared hierarchical head. Short schema tags stay intact."""
+    raw = [str(x or "").strip() for x in labels]
+    prefix = shared_label_prefix(raw)
+    if not prefix:
+        return list(raw)
+    out: list[str] = []
+    for lab in raw:
+        if lab.startswith(prefix) and lab[len(prefix) :]:
+            rest = lab[len(prefix) :]
+            # Med::TOP200-style short tags: two segments, keep the schema prefix.
+            if is_schema_tag_label(lab) and len(_hierarchical_parts(lab)) <= 2:
+                out.append(lab)
+            else:
+                out.append(rest)
+        else:
+            out.append(lab)
+    return out
+
+
+def compact_labels(labels: Sequence[str]) -> list[str]:
+    """User-facing names: known redundant heads, else shared prefix.
+
+    Remaining path must stay non-empty. Med::TOP200 is not stripped to TOP200
+    when that would drop the schema prefix from a short tag.
+    """
+    raw = [str(x or "").strip() for x in labels]
+    knowned: list[str] = []
+    for lab in raw:
+        nxt = lab
+        for head in KNOWN_REDUNDANT_HEADS:
+            if lab.startswith(head) and lab[len(head) :]:
+                nxt = lab[len(head) :]
+                break
+        knowned.append(nxt)
+    if knowned and len(set(knowned)) == len(knowned):
+        return knowned
+    return strip_shared_label_prefix(raw)
+
+
+def compact_cluster_label(name: str | None, *, siblings: Sequence[str] = ()) -> str:
+    """Compact one label in the context of a section's sibling labels."""
+    s = str(name or "").strip()
+    if not s:
+        return ""
+    shown = display_cluster_label(s) or s
+    pool = [display_cluster_label(x) or str(x or "") for x in siblings]
+    if shown not in pool:
+        pool = [shown, *pool]
+    compacted = compact_labels(pool)
+    try:
+        return compacted[pool.index(shown)]
+    except ValueError:
+        return compacted[0] if compacted else shown
+
+
 def _tags(tags: Sequence[str] | str | None) -> list[str]:
     if tags is None:
         return []

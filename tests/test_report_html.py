@@ -15,6 +15,7 @@ from addon.local_agg import (
     rank_clusters,
 )
 from addon.report_html import (
+    CHART_RENDERER,
     DARK_BARS,
     LIGHT_BARS,
     _h_bar,
@@ -23,12 +24,15 @@ from addon.report_html import (
     card_mix_counts,
     due_horizon_counts,
     due_load_bars,
+    due_soon_heading,
     format_lesson_html,
     format_report_html,
     html_looks_like_field_leak,
     is_near_white,
     palette_is_dark,
+    stacked_bar_svg,
     tier_mix_counts,
+    vbar_svg,
 )
 
 
@@ -80,9 +84,7 @@ _LEAK = (
     "Front",
     "Back",
     "card HTML",
-    "<img",
     "javascript:",
-    "data:image",
     "query=",
     "n=5/5",
     "Sample counts",
@@ -111,11 +113,18 @@ def test_html_human_labels_and_framing():
 def test_html_charts_tier_mix_and_due_load():
     report = _pair_report()
     html = format_report_html(report, dark=True)
+    assert CHART_RENDERER == "inline-svg"
     assert "Tier mix" in html
     assert "Card mix" in html
     assert "Future due" in html
-    assert "Due soon by cluster" in html
-    assert "bgcolor=" in html
+    assert "Due soon by tags" in html
+    assert "Due soon by cluster" not in html
+    assert "cluster" not in due_soon_heading(report)
+    assert 'data-renderer="inline-svg"' in html
+    assert "<svg" in html
+    assert "grok-chart" in html
+    assert "grok-legend" in html
+    assert "class=\"grok-badge" in html or "grok-badge" in html
     mix_cards = card_mix_counts(report.clusters)
     assert mix_cards
     names = {n for n, _ in mix_cards}
@@ -129,8 +138,52 @@ def test_html_charts_tier_mix_and_due_load():
     assert all(0.0 <= v <= 1.0 for _, v in bars)
     assert "cdn." not in html.lower()
     assert "chart.js" not in html.lower()
-    assert "http://" not in html.lower()
     assert "https://" not in html.lower()
+    stripped = html.lower().replace('xmlns="http://www.w3.org/2000/svg"', "")
+    assert "http://" not in stripped
+    # No in-segment letter-stack: SVG has no text nodes; old font-in-cell gone.
+    for svg in re.findall(r"<svg[\s\S]*?</svg>", html):
+        assert "<text" not in svg
+        assert "Mature" not in svg
+        assert "Learning" not in svg
+        assert "Young" not in svg
+    assert not re.search(r'bgcolor="[^"]+"><font[^>]*>Mature', html)
+    assert "Cardiovascular" in html
+    assert "TOP200" in html
+    assert "Med<wbr>::TOP200" in html or "Med::TOP200" in html
+
+
+def test_html_future_due_is_vbar_svg():
+    c = cluster_from_rows(
+        "tag:Med::TOP200",
+        4,
+        [_row(factor=2500, lapses=0, ivl=25, reps=8, tags="Med::TOP200")] * 4,
+    )
+    c = Cluster(**{**c.__dict__, "due_overdue": 2, "due_today": 3, "due_week": 1})
+    html = format_report_html(Report(clusters=[c], strengths=[c], weaknesses=[]), dark=True)
+    assert "<h3>Future due</h3>" in html
+    assert 'alt="Future due"' in html
+    assert 'height="72"' in html
+    future = html.split("<h3>Future due</h3>", 1)[1].split("<h3>", 1)[0]
+    assert "<svg" in future
+    assert "<rect" in future
+    assert "Overdue" in future
+    assert "Today" in future
+    for svg in re.findall(r"<svg[\s\S]*?</svg>", future):
+        assert "Overdue" not in svg
+        assert "<text" not in svg
+
+
+def test_html_no_in_segment_labels_stacked_svg():
+    svg = stacked_bar_svg([("Learning", 33, "#c9a227"), ("Mature", 19, "#1565c0")])
+    assert "<svg" in svg
+    assert "<rect" in svg
+    assert "Learning" not in svg
+    assert "Mature" not in svg
+    v = vbar_svg([("Overdue", 2, "#c62828"), ("Today", 5, "#ef6c00")])
+    assert "<svg" in v
+    assert "Overdue" not in v
+    assert "<text" not in v
 
 
 def test_dark_bar_colors_not_near_white():
@@ -154,7 +207,12 @@ def test_dark_bar_colors_not_near_white():
                 assert not is_near_white(c), c
         stacked = _stacked_bar([("strong", 2, "#2e7d32"), ("weak", 1, "#c62828")])
         assert "#eeeeee" not in stacked.lower()
+        assert "<font" not in stacked
         for c in re.findall(r'bgcolor="([^"]+)"', stacked, flags=re.I):
+            assert not is_near_white(c), c
+        svg = stacked_bar_svg([("strong", 2, "#2e7d32"), ("weak", 1, "#c62828")])
+        assert "#eeeeee" not in svg.lower()
+        for c in re.findall(r'fill="([^"]+)"', svg, flags=re.I):
             assert not is_near_white(c), c
     dark_html = format_report_html(_pair_report(), dark=True)
     assert DARK_BARS.fill in dark_html or DARK_BARS.empty in dark_html
@@ -231,10 +289,18 @@ def test_html_subdeck_details_sections():
     assert "Subdecks" in html
     assert "Radiology" in html
     assert 'title="PA::Radiology"' in html
-    assert "includes subdecks" in html
+    assert "includes subdecks" in html or "includes&nbsp;subdecks" in html
     assert "Library sample" not in html
     assert "query=" not in html
     assert not html_looks_like_field_leak(html)
+    # Parent leftover (leaf == This deck) is omitted; child title is not repeated
+    # as heading + immediate inner title.
+    assert "<h2>Subdecks</h2>" in html
+    sub = html.split("<h2>Subdecks</h2>", 1)[1]
+    sub = sub.split("<h3>Tier mix</h3>", 1)[0]
+    assert sub.count("<h3>") == 1
+    after_h3 = sub.split("</h3>", 1)[-1]
+    assert "<b>Radiology" not in after_h3
 
 
 def test_html_escapes_label_no_field_tag():
@@ -249,11 +315,14 @@ def test_html_escapes_label_no_field_tag():
         mean_interval=10.0,
     )
     html = format_report_html(Report(clusters=[c], strengths=[c], weaknesses=[]))
-    assert "<img" not in html
     assert "&lt;img" in html
-    assert "src=" not in html or "&quot;" in html
     assert "card.png" in html  # escaped text, not a tag
-    assert "<img src=" not in html
+    assert "<img src=" not in html.replace("grok-chart", "")
+    assert 'src="card.png"' not in html
+    for tag in re.findall(r"<img\b[^>]*>", html, flags=re.I):
+        assert "grok-chart" in tag.lower()
+        assert "data:image/png;base64," in tag.lower()
+    assert not html_looks_like_field_leak(html)
 
 
 def test_html_leaf_deck_header_takoboto():
@@ -281,8 +350,11 @@ def test_html_leaf_deck_header_takoboto():
     assert scope in html
     assert "#eeeeee" not in html.lower()
     assert "This deck:" in html
+    assert "includes subdecks" in html or "includes&nbsp;subdecks" in html
     # full tree is tooltip-only, not the visible This-deck text dump as the sole label
     assert html.count(scope) >= 1
+    # Single subdeck that restates the parent leaf is collapsed.
+    assert "<h2>Subdecks</h2>" not in html
 
 
 def test_html_lesson_section_after_press():
@@ -306,6 +378,41 @@ def test_html_lesson_section_after_press():
     assert "Sanitized fronts" in section
     bare = format_report_html(report, dark=True)
     assert "<h2>Lesson</h2>" not in bare
+
+
+def test_html_badges_and_prefix_strip():
+    html = format_report_html(_pair_report(), dark=True)
+    assert 'class="grok-badge' in html
+    assert 'bgcolor="#2e7d32"' in html  # strong
+    assert 'bgcolor="#c62828"' in html  # weak
+    assert "white-space:nowrap" in html
+    # Known Med::Endeavor:: head stripped in lists; short Med::TOP200 kept.
+    assert "Cardiovascular" in html
+    assert "TOP200" in html
+    assert "Med<wbr>::TOP200" in html or "Med::TOP200" in html
+    # Badge sits in a following row, not shoved off the title line.
+    assert re.search(r"<b>.*</b></td></tr>\s*<tr><td>.*grok-badge", html, flags=re.S)
+
+
+def test_html_due_soon_subdecks_heading():
+    c_child = cluster_from_rows(
+        'deck:"PA::Radiology" -deck:"PA::Radiology::*"',
+        3,
+        [_row(deck_name="PA::Radiology", factor=1800, lapses=3, ivl=4, reps=5)] * 3,
+        label="PA::Radiology",
+    )
+    report = Report(
+        clusters=[c_child],
+        strengths=[],
+        weaknesses=[c_child],
+        mode=MODE_DECK,
+        scope="PA",
+        breakdown=BREAKDOWN_SUBDECK,
+    )
+    html = format_report_html(report)
+    assert "Due soon by subdecks" in html
+    assert "Due soon by cluster" not in html
+    assert "Due soon by tags" not in html
 
 
 def test_html_no_review_signal():

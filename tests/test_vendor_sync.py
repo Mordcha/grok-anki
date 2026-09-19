@@ -33,6 +33,13 @@ def test_grouping_key_matches_aggregator():
         assert addon_grouping.display_cluster_label(
             tags[0] if tags else deck
         ) == agg_grouping.display_cluster_label(tags[0] if tags else deck)
+    sample = [
+        "Med::Endeavor::Cardiovascular",
+        "Med::Endeavor::Pulmonary",
+        "Med::TOP200",
+    ]
+    assert addon_grouping.compact_labels(sample) == agg_grouping.compact_labels(sample)
+    assert addon_grouping.KNOWN_REDUNDANT_HEADS == agg_grouping.KNOWN_REDUNDANT_HEADS
 
 
 def test_query_lists_match():

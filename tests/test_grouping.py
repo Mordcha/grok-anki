@@ -1,10 +1,14 @@
 from aggregator.grouping import (
     UNTAGGED,
     collection_card_grouping_key,
+    compact_cluster_label,
+    compact_labels,
     deck_card_grouping_key,
     display_cluster_label,
     grouping_key,
     leaf_deck_label,
+    shared_label_prefix,
+    strip_shared_label_prefix,
 )
 
 
@@ -120,6 +124,31 @@ def test_display_cluster_label_keeps_schema_tags():
         display_cluster_label("Japanese::N2::ch1") == "ch1"
     )
     assert display_cluster_label("GrokTutor::_smoke") == "_smoke"
+
+
+def test_strip_shared_and_known_tag_prefix():
+    pair = [
+        "Med::Endeavor::Cardiovascular",
+        "Med::Endeavor::Pulmonary",
+    ]
+    assert shared_label_prefix(pair) == "Med::Endeavor::"
+    assert strip_shared_label_prefix(pair) == ["Cardiovascular", "Pulmonary"]
+    assert compact_labels(pair) == ["Cardiovascular", "Pulmonary"]
+    mixed = [
+        "Med::Endeavor::Cardiovascular",
+        "Med::TOP200",
+    ]
+    # Shared head is only Med::; short schema tag stays intact.
+    stripped = strip_shared_label_prefix(mixed)
+    assert "Med::TOP200" in stripped
+    assert compact_labels(mixed) == ["Cardiovascular", "Med::TOP200"]
+    assert compact_labels(["Med::TOP200"]) == ["Med::TOP200"]
+    assert compact_cluster_label(
+        "Med::Endeavor::Cardiovascular",
+        siblings=["Med::Endeavor::Pulmonary"],
+    ) == "Cardiovascular"
+    # Empty-after-strip is refused.
+    assert "" not in compact_labels(["Med::TOP200", "Med::Endeavor::Cardiovascular"])
 
 
 def test_collection_card_grouping_schema_then_full_deck_path():

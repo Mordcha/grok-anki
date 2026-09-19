@@ -10,6 +10,7 @@ from addon.export_report import (
     ENV_EXPORT_DIR_BEAT8,
     ENV_EXPORT_DIR_BEAT9,
     ENV_EXPORT_DIR_BEAT10,
+    ENV_EXPORT_DIR_BEAT11,
     cluster_record,
     default_export_dir,
     export_json,
@@ -259,6 +260,7 @@ def test_default_export_dir_env_wins(monkeypatch, tmp_path):
 
 
 def test_default_export_dir_beat7_env_wins(monkeypatch, tmp_path):
+    monkeypatch.delenv(ENV_EXPORT_DIR_BEAT11, raising=False)
     monkeypatch.delenv(ENV_EXPORT_DIR_BEAT10, raising=False)
     monkeypatch.delenv(ENV_EXPORT_DIR_BEAT9, raising=False)
     monkeypatch.delenv(ENV_EXPORT_DIR_BEAT8, raising=False)
@@ -268,6 +270,7 @@ def test_default_export_dir_beat7_env_wins(monkeypatch, tmp_path):
 
 
 def test_default_export_dir_beat8_env_wins(monkeypatch, tmp_path):
+    monkeypatch.delenv(ENV_EXPORT_DIR_BEAT11, raising=False)
     monkeypatch.delenv(ENV_EXPORT_DIR_BEAT10, raising=False)
     monkeypatch.delenv(ENV_EXPORT_DIR_BEAT9, raising=False)
     monkeypatch.setenv(ENV_EXPORT_DIR_BEAT8, str(tmp_path / "beat8"))
@@ -277,6 +280,7 @@ def test_default_export_dir_beat8_env_wins(monkeypatch, tmp_path):
 
 
 def test_default_export_dir_beat9_env_wins(monkeypatch, tmp_path):
+    monkeypatch.delenv(ENV_EXPORT_DIR_BEAT11, raising=False)
     monkeypatch.delenv(ENV_EXPORT_DIR_BEAT10, raising=False)
     monkeypatch.setenv(ENV_EXPORT_DIR_BEAT9, str(tmp_path / "beat9"))
     monkeypatch.setenv(ENV_EXPORT_DIR_BEAT8, str(tmp_path / "beat8"))
@@ -286,9 +290,16 @@ def test_default_export_dir_beat9_env_wins(monkeypatch, tmp_path):
 
 
 def test_default_export_dir_beat10_env_wins(monkeypatch, tmp_path):
+    monkeypatch.delenv(ENV_EXPORT_DIR_BEAT11, raising=False)
     monkeypatch.setenv(ENV_EXPORT_DIR_BEAT10, str(tmp_path / "beat10"))
     monkeypatch.setenv(ENV_EXPORT_DIR_BEAT9, str(tmp_path / "beat9"))
     assert default_export_dir() == tmp_path / "beat10"
+
+
+def test_default_export_dir_beat11_env_wins(monkeypatch, tmp_path):
+    monkeypatch.setenv(ENV_EXPORT_DIR_BEAT11, str(tmp_path / "beat11"))
+    monkeypatch.setenv(ENV_EXPORT_DIR_BEAT10, str(tmp_path / "beat10"))
+    assert default_export_dir() == tmp_path / "beat11"
 
 
 def test_export_lesson_pdf_with_report(tmp_path):
@@ -320,6 +331,7 @@ def test_default_export_dir_anki_base_arg(monkeypatch, tmp_path):
     monkeypatch.delenv(ENV_EXPORT_DIR_BEAT8, raising=False)
     monkeypatch.delenv(ENV_EXPORT_DIR_BEAT9, raising=False)
     monkeypatch.delenv(ENV_EXPORT_DIR_BEAT10, raising=False)
+    monkeypatch.delenv(ENV_EXPORT_DIR_BEAT11, raising=False)
     monkeypatch.delenv("ANKI_BASE", raising=False)
     assert default_export_dir(anki_base=tmp_path / "Anki2") == tmp_path / "Anki2" / "grok-anki-exports"
 
@@ -330,6 +342,7 @@ def test_default_export_dir_anki_base_env(monkeypatch, tmp_path):
     monkeypatch.delenv(ENV_EXPORT_DIR_BEAT8, raising=False)
     monkeypatch.delenv(ENV_EXPORT_DIR_BEAT9, raising=False)
     monkeypatch.delenv(ENV_EXPORT_DIR_BEAT10, raising=False)
+    monkeypatch.delenv(ENV_EXPORT_DIR_BEAT11, raising=False)
     monkeypatch.setenv("ANKI_BASE", str(tmp_path / "Anki2"))
     assert default_export_dir() == tmp_path / "Anki2" / "grok-anki-exports"
 
@@ -340,6 +353,7 @@ def test_default_export_dir_documents(monkeypatch, tmp_path):
     monkeypatch.delenv(ENV_EXPORT_DIR_BEAT8, raising=False)
     monkeypatch.delenv(ENV_EXPORT_DIR_BEAT9, raising=False)
     monkeypatch.delenv(ENV_EXPORT_DIR_BEAT10, raising=False)
+    monkeypatch.delenv(ENV_EXPORT_DIR_BEAT11, raising=False)
     monkeypatch.delenv("ANKI_BASE", raising=False)
     monkeypatch.setattr("addon.export_report.Path.home", lambda: tmp_path)
     assert default_export_dir() == tmp_path / "Documents" / "GrokTutor"
