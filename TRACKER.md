@@ -15,10 +15,11 @@
 | Lessons / OE | phase 2 |
 | **Spike 1** | **Landed in-repo** (2026-09-17). `addon/` Tools toggle → `QWebEngineView` → https://grok.com. Linux Anki 26.09.2: import + load **PASS**; live throwaway GUI dock **PASS** (`out/spike1-gui-proof.png`). Windows not run. Gate: `out/spike1-qwebengine.md`. Not the analysis engine. |
 | **Spike 2** | **Schema + live recount** (2026-09-18). `docs/COLLECTION_SCHEMA.md`. Weakness unit = hierarchical allowlisted tags (`Med::` primary). Live AnkiConnect recount on Dallin-Laptop (164671 cards / 6070 decks). |
-| **Spike 3** | **Landed** (2026-09-18). `aggregator/` read-only findCards counts. grouping_key per schema @8e640cb. Bot AC plumbing **PASS** (`deck:GrokTutor::_smoke`=2, `tag:grok-smoke`=2). **Laptop Med:: sample PASS** (Cardiovascular=1232 @2026-09-18); DESKTOP machine still unused. Gate: `out/spike3-aggregator.md`. |
+| **Spike 3** | **Landed** (2026-09-18). `aggregator/` read-only findCards counts. grouping_key per schema @8e640cb. Bot AC plumbing **PASS** (`deck:GrokTutor::_smoke`=2, `tag:grok-smoke`=2). **Laptop Med:: sample PASS** (Cardiovascular=1232 @2026-09-18); Desktop live closed in Beat 6. Gate: `out/spike3-aggregator.md`. |
 | **Beat 2** | **Landed in-repo** (2026-09-18). Add-on report dock: allowlisted `mw.col` clusters + strengths/weaknesses. Spike 1 Grok pane stays a separate Tools toggle. Bot smoke prove target: `GrokTutor::_smoke` / `tag:grok-smoke`. Gate: `out/beat2-report.md`. |
 | **Beat 3** | **Landed in-repo** (2026-09-18). “Open in Grok.com” from Grok Tutor report dock. Sanitizer → allowlisted aggregates only. Prefill `https://grok.com/?q=`. Embed into Spike 1 pane first; external URL / clipboard fallback. Gate: `out/beat3-open-grok.md`. |
 | **Beat 4** | **Landed in-repo** (2026-09-18). Report polish: composite cluster score (ease/lapses/ivl/due_load/overdue/reps), quiet dock (no Sample counts / query= / n=sampled/count). Gate: `out/beat4-report-polish.md`. |
 | **Beat 5** | **Landed in-repo** (2026-09-18). Report file export: dock **Export** writes quiet md+json (labels + scheduling aggregates only). No QFileDialog; default `$ANKI_BASE/grok-anki-exports/` (else `~/Documents/GrokTutor/`). Dock tiers proof: `out/beat5-dock-proof.png`. Gate: `out/beat5-report-export.md`. |
+| **Beat 6** | **Prove Ship** (2026-09-18). Desktop DESKTOP-L6JF65U live install + Open-in-Grok **PATH_EMBED**. Real Med:: dock weak/watch. Gate: `out/beat6-desktop-live.md`. Prove-only (no code patch). |
 | Spike 4 | not this beat |
-| Last change | 2026-09-18 Beat 5 Finish — dock tiers proof |
+| Last change | 2026-09-18 Beat 6 Desktop live + PATH_EMBED |

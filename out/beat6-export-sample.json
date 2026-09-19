@@ -1,0 +1,152 @@
+{
+  "title": "Grok Tutor report",
+  "has_review_signal": true,
+  "strengths": [],
+  "weaknesses": [
+    {
+      "label": "linguistics::japanese::common",
+      "count": 14526,
+      "dueish": 7,
+      "mean_ease": 8.825,
+      "mean_lapses": 0.0,
+      "mean_interval": 9.055,
+      "mean_reps": 0.12,
+      "due_load": 0.035,
+      "overdue_frac": 0.03,
+      "score": 6.052862230811707,
+      "tier": "weak"
+    },
+    {
+      "label": "Med::Endeavor::Cardiovascular::CoronaryArteryDisease",
+      "count": 1232,
+      "dueish": 12,
+      "mean_ease": 7.3,
+      "mean_lapses": 0.01,
+      "mean_interval": 16.08,
+      "mean_reps": 0.135,
+      "due_load": 0.06,
+      "overdue_frac": 0.035,
+      "score": 5.724964621337756,
+      "tier": "weak"
+    },
+    {
+      "label": "Med::TOP200",
+      "count": 1210,
+      "dueish": 27,
+      "mean_ease": 18.65,
+      "mean_lapses": 0.145,
+      "mean_interval": 57.83,
+      "mean_reps": 1.66,
+      "due_load": 0.135,
+      "overdue_frac": 0.135,
+      "score": 5.572270027021451,
+      "tier": "weak"
+    },
+    {
+      "label": "UG::Sovereign_State",
+      "count": 201,
+      "dueish": 97,
+      "mean_ease": 116.675,
+      "mean_lapses": 0.345,
+      "mean_interval": 56.995,
+      "mean_reps": 3.7,
+      "due_load": 0.485,
+      "overdue_frac": 0.375,
+      "score": 4.890197230435103,
+      "tier": "watch"
+    }
+  ],
+  "clusters": [
+    {
+      "label": "Med::Endeavor::Cardiovascular::CoronaryArteryDisease",
+      "count": 1232,
+      "dueish": 12,
+      "mean_ease": 7.3,
+      "mean_lapses": 0.01,
+      "mean_interval": 16.08,
+      "mean_reps": 0.135,
+      "due_load": 0.06,
+      "overdue_frac": 0.035,
+      "score": 5.724964621337756,
+      "tier": "weak"
+    },
+    {
+      "label": "Med::TOP200",
+      "count": 1210,
+      "dueish": 27,
+      "mean_ease": 18.65,
+      "mean_lapses": 0.145,
+      "mean_interval": 57.83,
+      "mean_reps": 1.66,
+      "due_load": 0.135,
+      "overdue_frac": 0.135,
+      "score": 5.572270027021451,
+      "tier": "weak"
+    },
+    {
+      "label": "UG::Sovereign_State",
+      "count": 201,
+      "dueish": 97,
+      "mean_ease": 116.675,
+      "mean_lapses": 0.345,
+      "mean_interval": 56.995,
+      "mean_reps": 3.7,
+      "due_load": 0.485,
+      "overdue_frac": 0.375,
+      "score": 4.890197230435103,
+      "tier": "watch"
+    },
+    {
+      "label": "linguistics::japanese::common",
+      "count": 14526,
+      "dueish": 7,
+      "mean_ease": 8.825,
+      "mean_lapses": 0.0,
+      "mean_interval": 9.055,
+      "mean_reps": 0.12,
+      "due_load": 0.035,
+      "overdue_frac": 0.03,
+      "score": 6.052862230811707,
+      "tier": "weak"
+    },
+    {
+      "label": "CNC::g/m-code::plane",
+      "count": 88,
+      "dueish": 0,
+      "mean_ease": 0.0,
+      "mean_lapses": 0.0,
+      "mean_interval": 0.0,
+      "mean_reps": 0.0,
+      "due_load": 0.0,
+      "overdue_frac": 0.0,
+      "score": 0.0,
+      "tier": "new"
+    },
+    {
+      "label": "GrokTutor::_smoke",
+      "count": 0,
+      "dueish": 0,
+      "mean_ease": 0.0,
+      "mean_lapses": 0.0,
+      "mean_interval": 0.0,
+      "mean_reps": 0.0,
+      "due_load": 0.0,
+      "overdue_frac": 0.0,
+      "score": 0.0,
+      "tier": "new"
+    },
+    {
+      "label": "grok-smoke",
+      "count": 0,
+      "dueish": 0,
+      "mean_ease": 0.0,
+      "mean_lapses": 0.0,
+      "mean_interval": 0.0,
+      "mean_reps": 0.0,
+      "due_load": 0.0,
+      "overdue_frac": 0.0,
+      "score": 0.0,
+      "tier": "new"
+    }
+  ]
+}

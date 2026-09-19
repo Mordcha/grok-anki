@@ -1,0 +1,22 @@
+path=PATH_EMBED
+url=https://grok.com/?q=Analyze%20these%20Anki%20cluster%20aggregates%20%28labels%20and%20scheduling%20rates%20only%29.%20Identify%20strengths%20and%20weaknesses.%20Do%20not%20request%20card%20text.%0A%0AStrengths%3A%0A%28none%29%0A%0AWeaknesses%3A%0A-%20linguistics%3A%3Ajapanese%3A%3Acommon%0A-%20Med%3A%3AEndeavor%3A%3ACardiovascular%3A%3ACoronaryArteryDisease%0A-%20Med%3A%3ATOP200%0A-%20UG%3A%3ASovereign_State%0A%0AClusters%3A%0A-%20Med%3A%3AEndeavor%3A%3ACardiovascular%3A%3ACoronaryArteryDisease%20%20n%3D1232%20%20dueish%3D12%20%20ease%3D7.3%20%20lapses%3D0.01%20%20ivl%3D16.1%20%20reps%3D0.1%20%20due_load%3D0.06%20%20overdue%3D0.04%20%20score%3D5.72%20%20tier%3Dweak%0A-%20Med%3A%3ATOP200%20%20n%3D1210%20%20dueish%3D27%20%20ease%3D18.6%20%20lapses%3D0.14%20%20ivl%3D57.8%20%20reps%3D1.7%20%20due_load%3D0.14%20%20overdue%3D0.14%20%20score%3D5.57%20%20tier%3Dweak%0A-%20UG%3A%3ASovereign_State%20%20n%3D201%20%20dueish%3D97%20%20ease%3D116.7%20%20lapses%3D0.34%20%20ivl%3D57.0%20%20reps%3D3.7%20%20due_load%3D0.48%20%20overdue%3D0.38%20%20score%3D4.89%20%20tier%3Dwatch%0A-%20linguistics%3A%3Ajapanese%3A%3Acommon%20%20n%3D14526%20%20dueish%3D7%20%20ease%3D8.8%20%20lapses%3D0.00%20%20ivl%3D9.1%20%20reps%3D0.1%20%20due_load%3D0.04%20%20overdue%3D0.03%20%20score%3D6.05%20%20tier%3Dweak%0A-%20CNC%3A%3Ag%2Fm-code%3A%3Aplane%20%20n%3D88%20%20dueish%3D0%20%20ease%3D0.0%20%20lapses%3D0.00%20%20ivl%3D0.0%20%20reps%3D0.0%20%20due_load%3D0.00%20%20overdue%3D0.00%20%20score%3D0.00%20%20tier%3Dnew%0A-%20GrokTutor%3A%3A_smoke%20%20n%3D0%20%20dueish%3D0%20%20ease%3D0.0%20%20lapses%3D0.00%20%20ivl%3D0.0%20%20reps%3D0.0%20%20due_load%3D0.00%20%20overdue%3D0.00%20%20score%3D0.00%20%20tier%3Dnew%0A-%20grok-smoke%20%20n%3D0%20%20dueish%3D0%20%20ease%3D0.0%20%20lapses%3D0.00%20%20ivl%3D0.0%20%20reps%3D0.0%20%20due_load%3D0.00%20%20overdue%3D0.00%20%20score%3D0.00%20%20tier%3Dnew
+---
+Analyze these Anki cluster aggregates (labels and scheduling rates only). Identify strengths and weaknesses. Do not request card text.
+
+Strengths:
+(none)
+
+Weaknesses:
+- linguistics::japanese::common
+- Med::Endeavor::Cardiovascular::CoronaryArteryDisease
+- Med::TOP200
+- UG::Sovereign_State
+
+Clusters:
+- Med::Endeavor::Cardiovascular::CoronaryArteryDisease  n=1232  dueish=12  ease=7.3  lapses=0.01  ivl=16.1  reps=0.1  due_load=0.06  overdue=0.04  score=5.72  tier=weak
+- Med::TOP200  n=1210  dueish=27  ease=18.6  lapses=0.14  ivl=57.8  reps=1.7  due_load=0.14  overdue=0.14  score=5.57  tier=weak
+- UG::Sovereign_State  n=201  dueish=97  ease=116.7  lapses=0.34  ivl=57.0  reps=3.7  due_load=0.48  overdue=0.38  score=4.89  tier=watch
+- linguistics::japanese::common  n=14526  dueish=7  ease=8.8  lapses=0.00  ivl=9.1  reps=0.1  due_load=0.04  overdue=0.03  score=6.05  tier=weak
+- CNC::g/m-code::plane  n=88  dueish=0  ease=0.0  lapses=0.00  ivl=0.0  reps=0.0  due_load=0.00  overdue=0.00  score=0.00  tier=new
+- GrokTutor::_smoke  n=0  dueish=0  ease=0.0  lapses=0.00  ivl=0.0  reps=0.0  due_load=0.00  overdue=0.00  score=0.00  tier=new
+- grok-smoke  n=0  dueish=0  ease=0.0  lapses=0.00  ivl=0.0  reps=0.0  due_load=0.00  overdue=0.00  score=0.00  tier=new

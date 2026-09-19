@@ -28,6 +28,8 @@ Beat 3: **Open in Grok.com** on that dock builds a sanitized prompt (labels + ra
 
 Beat 4: report polish. Strengths / Weaknesses lines are label + human scheduling stats + tier. Composite score uses ease, lapses, interval, due load, overdue fraction, reps. Sample counts stay hidden unless `GROK_ANKI_SHOW_SAMPLES=1`. See `out/beat4-report-polish.md`.
 
+Beat 6: Desktop live install + Windows Open-in-Grok **PATH_EMBED**. See `out/beat6-desktop-live.md`.
+
 Beat 5: **Export** on the report dock writes the same quiet report to a local markdown + JSON file. Private; no file dialog (tooltip with path). Default `$ANKI_BASE/grok-anki-exports/`. See `out/beat5-report-export.md`.
 
 ## Layout

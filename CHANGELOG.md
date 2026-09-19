@@ -2,6 +2,8 @@
 
 ## 2026-09-18
 
+- Beat 6: Desktop (DESKTOP-L6JF65U) private add-on install + live Med:: smoke. Open-in-Grok **PATH_EMBED** on Windows Anki (no code patch). Dock shows weak/watch on real clusters; Export md+json. Gate: `out/beat6-desktop-live.md`.
+
 - Beat 5: local report file export. Dock **Export** writes timestamped `.md` + `.json` (quiet Strengths/Weaknesses; JSON = label/counts/rates/score/tier). No query/fields/HTML. No QFileDialog — default `$ANKI_BASE/grok-anki-exports/` else `~/Documents/GrokTutor/`. AUTO: `GROK_ANKI_BEAT5_EXPORT_DIR`. No collection writes. Not `.ankiaddon`.
 - Gate: `out/beat5-report-export.md`. `human_version` 0.5.0-beat5.
 - Dock tiers proof (throwaway Bot seed, prove-only, not schema SoT): `out/beat5-dock-proof.png` + `out/beat5-dock-dump.txt`. Strengths `strong`; Weaknesses `weak` + `watch`. No version bump.

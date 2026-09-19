@@ -26,3 +26,10 @@ out/*
 !out/beat5-dock-dump.txt
 !out/beat5-export/
 !out/beat5-export/**
+
+!out/beat6-*.md
+!out/beat6-dock-proof.png
+!out/beat6-dock-dump.txt
+!out/beat6-open-grok.txt
+!out/beat6-export-sample.md
+!out/beat6-export-sample.json
