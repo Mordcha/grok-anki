@@ -1,0 +1,23 @@
+{
+  "title": "Grok Tutor report",
+  "mode": "deck",
+  "scope": "Default",
+  "has_review_signal": false,
+  "strengths": [],
+  "weaknesses": [],
+  "clusters": [
+    {
+      "label": "Default",
+      "count": 0,
+      "dueish": 0,
+      "mean_ease": 0.0,
+      "mean_lapses": 0.0,
+      "mean_interval": 0.0,
+      "mean_reps": 0.0,
+      "due_load": 0.0,
+      "overdue_frac": 0.0,
+      "score": 0.0,
+      "tier": "new"
+    }
+  ]
+}

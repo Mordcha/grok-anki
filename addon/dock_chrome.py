@@ -24,6 +24,31 @@ def current_side() -> str:
     return _side
 
 
+def all_docks() -> list[QDockWidget]:
+    return list(_docks)
+
+
+def apply_narrow_policy(widget, *, ignored: bool = False) -> None:
+    """Let a child shrink so the dock can actually reach DOCK_MIN_WIDTH.
+
+    Qt uses minimumSizeHint (often huge for QTextBrowser / QWebEngineView /
+    button rows). Preferred/Ignored + min width 0 stops that from flooring
+    the dock at several hundred pixels.
+    """
+    try:
+        widget.setMinimumWidth(0)
+    except Exception:
+        pass
+    try:
+        from aqt.qt import QSizePolicy
+
+        pol = widget.sizePolicy()
+        h = QSizePolicy.Policy.Ignored if ignored else QSizePolicy.Policy.Preferred
+        widget.setSizePolicy(h, pol.verticalPolicy())
+    except Exception:
+        pass
+
+
 def qt_area(side: str) -> Qt.DockWidgetArea:
     if normalize_side(side) == SIDE_LEFT:
         return Qt.DockWidgetArea.LeftDockWidgetArea
@@ -78,6 +103,12 @@ def configure_dock(dock: QDockWidget) -> None:
     """Closable + floatable + movable; narrow min width; title-bar tooltips."""
     try:
         dock.setMinimumWidth(DOCK_MIN_WIDTH)
+    except Exception:
+        pass
+    try:
+        inner = dock.widget()
+        if inner is not None:
+            apply_narrow_policy(inner, ignored=True)
     except Exception:
         pass
     try:

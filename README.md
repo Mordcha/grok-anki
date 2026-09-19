@@ -1,6 +1,6 @@
 # Grok tutor in Anki
 
-Private desktop Anki add-on (planned). Local-first performance analysis and report. Optional Open Grok with a sanitized prompt (embed pane).
+Private desktop Anki add-on (planned). Local-first performance analysis and report. Optional Grok button with a sanitized prompt (embed pane).
 
 **This is not Keel.** Keel owns collection hygiene. This repo owns the tutor.
 
@@ -36,6 +36,8 @@ Beat 7: Desktop UX + richer report. **Put back** when floating; tooltips; **Open
 
 Beat 8: Desktop UX polish. Narrow docks; Tools → **Grok Tutor** submenu; dock left/right prefs; quiet status (no yellow flash); **Collection** (whole collection) + This deck **subdecks**. Persistent `grok_anki_web` unchanged. See `out/beat8-ux.md`.
 
+Beat 9: Desktop UX fixes. One timestamp (dock title only). Docks drag to ≤ ~25% (`DOCK_MIN_WIDTH=128` + reflow). Dark-theme charts. Toolbar: **Export** / **This deck** / **Collection** primary; **Grok** secondary. Collection sample copy + cap 1500. No Lesson button. See `out/beat9-ux.md`.
+
 ## Layout
 
 ```
@@ -44,7 +46,7 @@ addon/                  Anki add-on (symlink this folder)
   local_agg.py          in-process allowlisted + this-deck clusters
   sanitizer.py          aggregates-only grok.com prompt
   open_grok.py          embed / external URL / clipboard
-  report_panel.py       Tools → Grok Tutor → Report + Open Grok + Export
+  report_panel.py       Tools → Grok Tutor → Report + Grok + Export
   report_html.py        local QTextBrowser HTML + CSS bars
   export_report.py      local markdown + JSON; reveal in file manager
   web_profile.py        QWebEngine persistent storage path (`grok_anki_web`)
@@ -66,6 +68,7 @@ out/beat5-report-export.md
 out/beat6-desktop-live.md
 out/beat7-ux-report.md
 out/beat8-ux.md
+out/beat9-ux.md
 TRACKER.md              live status + board URLs
 ```
 
@@ -118,7 +121,7 @@ python3 -m venv .venv
 
 Same symlink as Spike 1. Restart Anki.
 
-- **Tools → Grok Tutor → Report** — native dock: Strengths / Weaknesses (+ human labels, local charts). Refresh + Open Grok + Export + Collection / This deck. Sampling caps internally; Sample counts hidden unless `GROK_ANKI_SHOW_SAMPLES=1`.
+- **Tools → Grok Tutor → Report** — native dock: Strengths / Weaknesses (+ human labels, local charts). Primary **Export** / **This deck** / **Collection**; secondary **Grok** + **Refresh**. Sampling caps internally; Sample counts hidden unless `GROK_ANKI_SHOW_SAMPLES=1`.
 - **Tools → Grok Tutor → Grok pane** — still grok.com; independent. Report works if WebEngine fails.
 - Reviewer: thin **Grok card** strip with deck, tag names, ease, interval, lapses (no field text).
 
@@ -131,7 +134,7 @@ GROK_ANKI_BEAT2_AUTO=1 GROK_ANKI_BEAT2_DUMP=out/beat2-dump.txt anki -b "$ANKI_BA
 
 ## Beat 3 — Open Grok (was Open in Grok.com)
 
-Same report dock. **Open Grok** next to Refresh (embed into the Grok pane; not the system browser). Prompt is labels + n/dueish/ease/lapses/ivl only; HTML-ish strings are refused. Prefill URL is documented `https://grok.com/?q=` (`?prompt=` is a no-op and is not used).
+Same report dock. **Grok** (Beat 9; was Open Grok) loads the sanitized prompt in the Grok pane (embed; not the system browser). Prompt is labels + n/dueish/ease/lapses/ivl only; HTML-ish strings are refused. Prefill URL is documented `https://grok.com/?q=` (`?prompt=` is a no-op and is not used).
 
 Tries the existing Grok pane first (`PATH_EMBED`), then the system browser (`PATH_EXTERNAL_URL`), then clipboard + tooltip “prompt copied — paste in Grok” (`PATH_CLIPBOARD`). Report stays local. Grok pane stays a separate dock.
 
@@ -210,6 +213,28 @@ anki -b "$ANKI_BASE"
 ```
 
 Gate: `out/beat8-ux.md`. Desktop live prove is on DESKTOP-L6JF65U (Forge).
+
+## Beat 9 — Desktop UX fixes
+
+Same symlink. Restart Anki. Version `0.9.0-beat9`.
+
+- One timestamp: dock title `Grok Tutor report · HH:MM:SS` only (no in-panel duplicate).
+- Docks: `setMinimumWidth(128)` plus inner reflow so the user can drag report + Grok pane to ≤ ~25% of the main window (Beat 8 min 200 still forced a wide content hint).
+- Charts: theme-aware bars (dark fill `#5c9ce6` / empty `#3a3a3a`; light fill `#1565c0` / empty `#555`). No white / `#eeeeee` bars.
+- Toolbar: primary **Export**, **This deck**, **Collection**. **Grok** (renamed from Open Grok) is secondary and opens/focuses the embed pane. **Refresh** is small. **Put back** when floating. No Lesson button.
+- Collection header states the sample cap in plain English. `COLLECTION_CARD_CAP=1500`.
+
+```sh
+GROK_ANKI_BEAT9_AUTO=1 \
+GROK_ANKI_BEAT9_NARROW=1 \
+GROK_ANKI_BEAT9_DUMP=out/beat9-dump.txt \
+GROK_ANKI_BEAT9_PROOF=out/beat9-dock-proof.png \
+GROK_ANKI_BEAT9_WEB_DUMP=out/beat9-web-dump.txt \
+GROK_ANKI_BEAT9_EXPORT_DIR=out/beat9-export \
+anki -b "$ANKI_BASE"
+```
+
+Gate: `out/beat9-ux.md`. Desktop live prove is on DESKTOP-L6JF65U (Forge).
 
 ## Rules
 

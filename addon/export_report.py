@@ -22,6 +22,7 @@ from .local_agg import (
     Cluster,
     Report,
     cluster_tier,
+    collection_cap_header,
     format_cluster_line,
     has_review_signal,
     weakness_score,
@@ -30,6 +31,7 @@ from .local_agg import (
 ENV_EXPORT_DIR = "GROK_ANKI_BEAT5_EXPORT_DIR"
 ENV_EXPORT_DIR_BEAT7 = "GROK_ANKI_BEAT7_EXPORT_DIR"
 ENV_EXPORT_DIR_BEAT8 = "GROK_ANKI_BEAT8_EXPORT_DIR"
+ENV_EXPORT_DIR_BEAT9 = "GROK_ANKI_BEAT9_EXPORT_DIR"
 FILENAME_PREFIX = "grok-tutor-report"
 EXPORTS_SUBDIR = "grok-anki-exports"
 
@@ -47,7 +49,8 @@ def default_export_dir(*, anki_base: str | Path | None = None) -> Path:
     AUTO: GROK_ANKI_BEAT5_EXPORT_DIR wins; no dialog.
     """
     env = (
-        os.environ.get(ENV_EXPORT_DIR_BEAT8)
+        os.environ.get(ENV_EXPORT_DIR_BEAT9)
+        or os.environ.get(ENV_EXPORT_DIR_BEAT8)
         or os.environ.get(ENV_EXPORT_DIR_BEAT7)
         or os.environ.get(ENV_EXPORT_DIR)
         or ""
@@ -77,6 +80,7 @@ def format_export_markdown(report: Report) -> str:
         lines.append("")
     else:
         lines.append("Collection")
+        lines.append(collection_cap_header())
         lines.append("")
     signal = has_review_signal(report.clusters)
 

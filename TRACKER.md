@@ -23,5 +23,6 @@
 | **Beat 6** | **Prove Ship** (2026-09-18). Desktop DESKTOP-L6JF65U live install + Open-in-Grok **PATH_EMBED**. Real Med:: dock weak/watch. Gate: `out/beat6-desktop-live.md`. Prove-only (no code patch). |
 | **Beat 7** | **Landed in-repo** (2026-09-18). Desktop UX + richer report. Put back, tooltips, Open Grok, refresh cue, export reveals folder, persistent WebEngine profile, This deck vs Library sample, local HTML+charts. Bot tests PASS. Desktop prove later on DESKTOP-L6JF65U. Gate: `out/beat7-ux-report.md`. |
 | **Beat 8** | **Landed in-repo** (2026-09-18). Desktop UX polish. Narrow docks (~200px), Tools → **Grok Tutor** submenu, dock left/right prefs (`grok_anki_prefs.json`), title-bar Close/Float tooltips, quiet status (no yellow flash), **Collection** (whole-collection sample) + This deck **subdecks**. Persistent `grok_anki_web` unchanged (owner PASS — do not regress). Gate: `out/beat8-ux.md`. |
+| **Beat 9** | **Landed in-repo** (2026-09-18). Desktop UX fixes. One timestamp (dock title only). `DOCK_MIN_WIDTH=128` + reflow so docks drag to ≤ ~25% (Bot AUTO 256/1280 = 20%). Dark-theme charts (no `#eeeeee`/white bars). Toolbar: primary Export / This deck / Collection; **Grok** (not Open Grok) secondary; Refresh small; Put back when floating. No Lesson button. Collection header copy + `COLLECTION_CARD_CAP` 800→1500. `grok_anki_web` unchanged. Gate: `out/beat9-ux.md`. |
 | Spike 4 | not this beat |
-| Last change | 2026-09-18 Beat 8 Desktop UX polish |
+| Last change | 2026-09-18 Beat 9 Desktop UX fixes |

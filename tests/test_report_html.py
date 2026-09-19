@@ -1,19 +1,30 @@
 from __future__ import annotations
 
+import re
+
 from addon.local_agg import (
     BREAKDOWN_SUBDECK,
+    COLLECTION_CARD_CAP,
     MODE_DECK,
     CardRow,
     Cluster,
     Report,
     build_report,
     cluster_from_rows,
+    collection_cap_header,
     rank_clusters,
 )
 from addon.report_html import (
+    DARK_BARS,
+    LIGHT_BARS,
+    _h_bar,
+    _stacked_bar,
+    apply_bar_theme,
     due_load_bars,
     format_report_html,
     html_looks_like_field_leak,
+    is_near_white,
+    palette_is_dark,
     tier_mix_counts,
 )
 
@@ -96,7 +107,7 @@ def test_html_human_labels_and_framing():
 
 def test_html_charts_tier_mix_and_due_load():
     report = _pair_report()
-    html = format_report_html(report)
+    html = format_report_html(report, dark=True)
     assert "Tier mix" in html
     assert "Due soon by cluster" in html
     assert "bgcolor=" in html
@@ -111,6 +122,59 @@ def test_html_charts_tier_mix_and_due_load():
     assert "chart.js" not in html.lower()
     assert "http://" not in html.lower()
     assert "https://" not in html.lower()
+
+
+def test_dark_bar_colors_not_near_white():
+    assert is_near_white("#eeeeee")
+    assert is_near_white("#ffffff")
+    assert is_near_white("white")
+    assert not is_near_white(DARK_BARS.fill)
+    assert not is_near_white(DARK_BARS.empty)
+    assert not is_near_white(LIGHT_BARS.fill)
+    assert not is_near_white(LIGHT_BARS.empty)
+    assert palette_is_dark(luma=40.0)
+    assert not palette_is_dark(luma=220.0)
+    for dark in (True, False):
+        apply_bar_theme(dark=dark)
+        for frac in (0.0, 0.4, 1.0):
+            html = _h_bar("Med::Endeavor::Cardiovascular", frac, f"{frac:.0%}")
+            assert "#eeeeee" not in html.lower()
+            colors = re.findall(r'bgcolor="([^"]+)"', html, flags=re.I)
+            assert colors
+            for c in colors:
+                assert not is_near_white(c), c
+        stacked = _stacked_bar([("strong", 2, "#2e7d32"), ("weak", 1, "#c62828")])
+        assert "#eeeeee" not in stacked.lower()
+        for c in re.findall(r'bgcolor="([^"]+)"', stacked, flags=re.I):
+            assert not is_near_white(c), c
+    dark_html = format_report_html(_pair_report(), dark=True)
+    assert DARK_BARS.fill in dark_html or DARK_BARS.empty in dark_html
+    assert "#eeeeee" not in dark_html.lower()
+    light_html = format_report_html(_pair_report(), dark=False)
+    assert LIGHT_BARS.empty in light_html or LIGHT_BARS.fill in light_html
+    assert "#eeeeee" not in light_html.lower()
+    # Both Collection and This deck HTML use the same bar helpers.
+    deck = Report(
+        clusters=_pair_report().clusters,
+        strengths=_pair_report().strengths,
+        weaknesses=_pair_report().weaknesses,
+        mode=MODE_DECK,
+        scope="PA",
+    )
+    deck_html = format_report_html(deck, dark=True)
+    assert "#eeeeee" not in deck_html.lower()
+    assert 'width="100%"' in dark_html
+
+
+def test_html_collection_header_cap_copy():
+    html = format_report_html(_pair_report(), dark=True)
+    copy = collection_cap_header()
+    assert "Collection" in html
+    assert str(COLLECTION_CARD_CAP) in html
+    assert "hardest first" in html
+    assert "not every card in the collection" in html
+    assert copy in html
+    assert "Library sample" not in html
 
 
 def test_html_collection_vs_this_deck_scope():

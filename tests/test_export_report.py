@@ -8,6 +8,7 @@ from addon.export_report import (
     ENV_EXPORT_DIR,
     ENV_EXPORT_DIR_BEAT7,
     ENV_EXPORT_DIR_BEAT8,
+    ENV_EXPORT_DIR_BEAT9,
     cluster_record,
     default_export_dir,
     export_json,
@@ -17,6 +18,7 @@ from addon.export_report import (
     report_record,
     timestamped_stem,
 )
+from addon.local_agg import collection_cap_header
 from addon.local_agg import (
     MODE_DECK,
     MODE_LIBRARY,
@@ -92,6 +94,7 @@ def test_markdown_quiet_strengths_weaknesses():
     text = format_export_markdown(report)
     assert text.startswith("# Grok Tutor report")
     assert "Collection" in text
+    assert collection_cap_header() in text
     assert "Library sample" not in text
     assert "## Strengths" in text
     assert "## Weaknesses" in text
@@ -103,7 +106,8 @@ def test_markdown_quiet_strengths_weaknesses():
         assert s not in text
     assert "tag:Med::TOP200" not in text
     assert "tag:Med::Endeavor::Cardiovascular" not in text
-    assert "sampled" not in text.lower()
+    assert "n=5/5" not in text
+    assert "sampled/" not in text.lower()
 
 
 def test_markdown_this_deck_scope():
@@ -119,6 +123,7 @@ def test_markdown_this_deck_scope():
     assert "This deck: Japanese Takoboto N2" in text
     assert "Library sample" not in text
     assert "Collection" not in text
+    assert "Sampled up to" not in text
     assert "query=" not in text
 
 
@@ -244,6 +249,7 @@ def test_timestamped_stem():
 
 
 def test_default_export_dir_env_wins(monkeypatch, tmp_path):
+    monkeypatch.delenv(ENV_EXPORT_DIR_BEAT9, raising=False)
     monkeypatch.delenv(ENV_EXPORT_DIR_BEAT8, raising=False)
     monkeypatch.delenv(ENV_EXPORT_DIR_BEAT7, raising=False)
     monkeypatch.setenv(ENV_EXPORT_DIR, str(tmp_path / "auto"))
@@ -252,6 +258,7 @@ def test_default_export_dir_env_wins(monkeypatch, tmp_path):
 
 
 def test_default_export_dir_beat7_env_wins(monkeypatch, tmp_path):
+    monkeypatch.delenv(ENV_EXPORT_DIR_BEAT9, raising=False)
     monkeypatch.delenv(ENV_EXPORT_DIR_BEAT8, raising=False)
     monkeypatch.setenv(ENV_EXPORT_DIR_BEAT7, str(tmp_path / "beat7"))
     monkeypatch.setenv(ENV_EXPORT_DIR, str(tmp_path / "beat5"))
@@ -259,16 +266,26 @@ def test_default_export_dir_beat7_env_wins(monkeypatch, tmp_path):
 
 
 def test_default_export_dir_beat8_env_wins(monkeypatch, tmp_path):
+    monkeypatch.delenv(ENV_EXPORT_DIR_BEAT9, raising=False)
     monkeypatch.setenv(ENV_EXPORT_DIR_BEAT8, str(tmp_path / "beat8"))
     monkeypatch.setenv(ENV_EXPORT_DIR_BEAT7, str(tmp_path / "beat7"))
     monkeypatch.setenv(ENV_EXPORT_DIR, str(tmp_path / "beat5"))
     assert default_export_dir() == tmp_path / "beat8"
 
 
+def test_default_export_dir_beat9_env_wins(monkeypatch, tmp_path):
+    monkeypatch.setenv(ENV_EXPORT_DIR_BEAT9, str(tmp_path / "beat9"))
+    monkeypatch.setenv(ENV_EXPORT_DIR_BEAT8, str(tmp_path / "beat8"))
+    monkeypatch.setenv(ENV_EXPORT_DIR_BEAT7, str(tmp_path / "beat7"))
+    monkeypatch.setenv(ENV_EXPORT_DIR, str(tmp_path / "beat5"))
+    assert default_export_dir() == tmp_path / "beat9"
+
+
 def test_default_export_dir_anki_base_arg(monkeypatch, tmp_path):
     monkeypatch.delenv(ENV_EXPORT_DIR, raising=False)
     monkeypatch.delenv(ENV_EXPORT_DIR_BEAT7, raising=False)
     monkeypatch.delenv(ENV_EXPORT_DIR_BEAT8, raising=False)
+    monkeypatch.delenv(ENV_EXPORT_DIR_BEAT9, raising=False)
     monkeypatch.delenv("ANKI_BASE", raising=False)
     assert default_export_dir(anki_base=tmp_path / "Anki2") == tmp_path / "Anki2" / "grok-anki-exports"
 
@@ -277,6 +294,7 @@ def test_default_export_dir_anki_base_env(monkeypatch, tmp_path):
     monkeypatch.delenv(ENV_EXPORT_DIR, raising=False)
     monkeypatch.delenv(ENV_EXPORT_DIR_BEAT7, raising=False)
     monkeypatch.delenv(ENV_EXPORT_DIR_BEAT8, raising=False)
+    monkeypatch.delenv(ENV_EXPORT_DIR_BEAT9, raising=False)
     monkeypatch.setenv("ANKI_BASE", str(tmp_path / "Anki2"))
     assert default_export_dir() == tmp_path / "Anki2" / "grok-anki-exports"
 
@@ -285,6 +303,7 @@ def test_default_export_dir_documents(monkeypatch, tmp_path):
     monkeypatch.delenv(ENV_EXPORT_DIR, raising=False)
     monkeypatch.delenv(ENV_EXPORT_DIR_BEAT7, raising=False)
     monkeypatch.delenv(ENV_EXPORT_DIR_BEAT8, raising=False)
+    monkeypatch.delenv(ENV_EXPORT_DIR_BEAT9, raising=False)
     monkeypatch.delenv("ANKI_BASE", raising=False)
     monkeypatch.setattr("addon.export_report.Path.home", lambda: tmp_path)
     assert default_export_dir() == tmp_path / "Documents" / "GrokTutor"

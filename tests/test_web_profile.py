@@ -19,7 +19,7 @@ def test_grok_web_storage_path_arg_wins_over_env(monkeypatch, tmp_path):
     assert grok_web_storage_path(tmp_path / "arg") == tmp_path / "arg" / "grok_anki_web"
 
 
-def test_profile_dirname_unchanged_beat8():
+def test_profile_dirname_unchanged_beat9():
     assert PROFILE_DIRNAME == "grok_anki_web"
 
 

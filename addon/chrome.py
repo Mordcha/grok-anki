@@ -2,22 +2,27 @@
 
 from __future__ import annotations
 
-HUMAN_VERSION = "0.8.0-beat8"
+HUMAN_VERSION = "0.9.0-beat9"
 
-# Narrow enough that the user can drag the dock to ≤ ~25% of a typical main
-# window (200/800 = 25%; 200/1280 ≈ 16%). Beat 7 was 320/360 — too wide.
-DOCK_MIN_WIDTH = 200
+# Narrow enough that the user can drag the dock to ≤ ~25% of the main window.
+# Beat 8 was 200; owner rejected that as still too wide. Inner widgets must
+# also reflow (see dock_chrome.apply_narrow_policy) or Qt will ignore this.
+DOCK_MIN_WIDTH = 128
 
 BTN_REFRESH = "Refresh"
 TIP_REFRESH = (
     "Rebuild the report from the collection (deck overview or while this dock is open). "
-    "Always shows a quiet time on the title, even if nothing changed."
+    "Always shows a quiet time on the dock title, even if nothing changed."
 )
 
-BTN_OPEN_GROK = "Open Grok"
-TIP_OPEN_GROK = (
-    "Load the sanitized prompt in the Grok pane (embed). Does not open a system browser."
+BTN_GROK = "Grok"
+TIP_GROK = (
+    "Open or focus the Grok pane (embed) with the sanitized prompt. "
+    "Does not open a system browser."
 )
+# Back-compat alias; visible label is Grok (not "Open Grok").
+BTN_OPEN_GROK = BTN_GROK
+TIP_OPEN_GROK = TIP_GROK
 
 BTN_EXPORT = "Export"
 TIP_EXPORT = (
@@ -44,7 +49,7 @@ TIP_PUT_BACK = "Re-attach this pane to the Anki window."
 
 DOCK_TITLE = "Grok Tutor report"
 GROK_DOCK_TITLE = "Grok"
-# Quiet courtesy line — matches the panel; never a yellow flash.
+# Quiet courtesy line — dock title only; never a second in-panel QLabel.
 STATUS_LINE_FMT = "Grok Tutor report · {time}"
 STATUS_FLASH_STYLESHEET = None
 
@@ -77,6 +82,12 @@ FORBIDDEN_TOOLS_TOP_LEVEL: tuple[str, ...] = (
     "Grok Tutor report",
     "Grok Tutor: this deck",
 )
+
+# Prominent toolbar row (report dock).
+PRIMARY_BUTTONS: tuple[str, ...] = (BTN_EXPORT, BTN_THIS_DECK, BTN_COLLECTION)
+# Title / secondary row. Grok opens the embed pane; Refresh is small; Put back
+# is floating-only.
+SECONDARY_BUTTONS: tuple[str, ...] = (BTN_GROK, BTN_REFRESH, BTN_PUT_BACK)
 
 
 def tools_menu_spec() -> dict[str, object]:
@@ -114,15 +125,16 @@ def dock_button_tooltip(object_name: str) -> str | None:
 
 
 def status_line(time_str: str) -> str:
+    """Single timestamp helper. Used as the dock window title only."""
     return STATUS_LINE_FMT.format(time=time_str)
 
 
 # Every visible report-dock control. Put back is hidden while docked.
 REPORT_BUTTONS: tuple[tuple[str, str], ...] = (
-    (BTN_REFRESH, TIP_REFRESH),
-    (BTN_OPEN_GROK, TIP_OPEN_GROK),
     (BTN_EXPORT, TIP_EXPORT),
-    (BTN_COLLECTION, TIP_COLLECTION),
     (BTN_THIS_DECK, TIP_THIS_DECK),
+    (BTN_COLLECTION, TIP_COLLECTION),
+    (BTN_GROK, TIP_GROK),
+    (BTN_REFRESH, TIP_REFRESH),
     (BTN_PUT_BACK, TIP_PUT_BACK),
 )

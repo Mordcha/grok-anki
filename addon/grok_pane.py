@@ -25,7 +25,7 @@ from .chrome import (
     TIP_GROK_PANE_ACTION,
     TIP_PUT_BACK,
 )
-from .dock_chrome import current_side, qt_area, register_dock
+from .dock_chrome import apply_narrow_policy, current_side, qt_area, register_dock
 from .put_back import make_put_back_button
 from .tutor_menu import add_tutor_action
 from .web_profile import grok_web_storage_path
@@ -40,6 +40,24 @@ try:
     from aqt.qt import QWebEngineView
 except ImportError:
     QWebEngineView = None
+
+if QWebEngineView is not None:
+    class _NarrowWeb(QWebEngineView):
+        def minimumSizeHint(self):
+            from aqt.qt import QSize
+
+            return QSize(0, 0)
+
+        def sizeHint(self):
+            from aqt.qt import QSize
+
+            try:
+                h = super().sizeHint().height()
+            except Exception:
+                h = 200
+            return QSize(0, h)
+else:  # pragma: no cover
+    _NarrowWeb = None
 
 try:
     from aqt.qt import QWebEnginePage, QWebEngineProfile
@@ -90,7 +108,8 @@ def _force_persistent_cookies(profile) -> None:
 def _make_view():
     """QWebEngineView with a named persistent profile. Cookies stay in-tree."""
     global _profile, _page
-    view = QWebEngineView(mw)
+    view = _NarrowWeb(mw) if _NarrowWeb is not None else QWebEngineView(mw)
+    apply_narrow_policy(view, ignored=True)
     try:
         storage = grok_web_storage_path(_anki_base())
         storage.mkdir(parents=True, exist_ok=True)
@@ -124,8 +143,15 @@ def _ensure_dock() -> QDockWidget | None:
     try:
         view = _make_view()
         body = QWidget(mw)
+        apply_narrow_policy(body, ignored=True)
         layout = QVBoxLayout(body)
         layout.setContentsMargins(0, 0, 0, 0)
+        try:
+            from aqt.qt import QLayout
+
+            layout.setSizeConstraint(QLayout.SizeConstraint.SetNoConstraint)
+        except Exception:
+            pass
         dock = QDockWidget(GROK_DOCK_TITLE, mw)
         dock.setObjectName("grok_anki_spike1")
         bar_w = QWidget(body)
@@ -162,6 +188,30 @@ def load_url(url: str) -> bool:
     except Exception:
         return False
     dock.setVisible(True)
+    try:
+        dock.raise_()
+    except Exception:
+        pass
+    _sync_action(True)
+    return True
+
+
+def focus_pane() -> bool:
+    """Show and focus the embed pane. False if WebEngine is unavailable."""
+    dock = _ensure_dock()
+    if dock is None:
+        return False
+    dock.setVisible(True)
+    try:
+        dock.raise_()
+        dock.activateWindow()
+    except Exception:
+        pass
+    if _view is not None:
+        try:
+            _view.setFocus()
+        except Exception:
+            pass
     _sync_action(True)
     return True
 
@@ -192,6 +242,7 @@ def setup() -> None:
         os.environ.get("GROK_ANKI_SPIKE1_AUTO") == "1"
         or os.environ.get("GROK_ANKI_BEAT7_AUTO") == "1"
         or os.environ.get("GROK_ANKI_BEAT8_AUTO") == "1"
+        or os.environ.get("GROK_ANKI_BEAT9_AUTO") == "1"
     ):
         from aqt import gui_hooks
 
@@ -200,8 +251,10 @@ def setup() -> None:
             if dock is not None:
                 dock.setVisible(True)
                 _sync_action(True)
-            dump = os.environ.get("GROK_ANKI_BEAT8_WEB_DUMP") or os.environ.get(
-                "GROK_ANKI_BEAT7_WEB_DUMP"
+            dump = (
+                os.environ.get("GROK_ANKI_BEAT9_WEB_DUMP")
+                or os.environ.get("GROK_ANKI_BEAT8_WEB_DUMP")
+                or os.environ.get("GROK_ANKI_BEAT7_WEB_DUMP")
             )
             if dump:
                 try:

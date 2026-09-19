@@ -58,3 +58,13 @@ out/*
 !out/beat8-deck-proof.png
 !out/beat8-deck-dump.txt
 !out/beat8-side-proof.png
+
+!out/beat9-*.md
+!out/beat9-dock-proof.png
+!out/beat9-float-proof.png
+!out/beat9-deck-proof.png
+!out/beat9-dump.txt
+!out/beat9-deck-dump.txt
+!out/beat9-web-dump.txt
+!out/beat9-export/
+!out/beat9-export/**

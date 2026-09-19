@@ -1,5 +1,5 @@
-# Beat 8: Desktop UX polish. Collection + this-deck subdecks. Persistent grok_anki_web.
-# No card HTML / note fields off-box. No collection writes. No OE.
+# Beat 9: Desktop UX fixes. Narrow docks, one timestamp, dark bars, Grok button.
+# Persistent grok_anki_web unchanged. No Lesson gen. No collection writes. No OE.
 
 from __future__ import annotations
 

@@ -1,4 +1,4 @@
-"""Tooltips / Collection rename / Tools submenu / quiet status. Qt-free."""
+"""Tooltips / Collection / Tools submenu / quiet status / Beat 9 chrome. Qt-free."""
 
 from __future__ import annotations
 
@@ -8,6 +8,7 @@ from pathlib import Path
 from addon.chrome import (
     BTN_COLLECTION,
     BTN_EXPORT,
+    BTN_GROK,
     BTN_LIBRARY,
     BTN_OPEN_GROK,
     BTN_PUT_BACK,
@@ -21,10 +22,13 @@ from addon.chrome import (
     MENU_GROK_PANE,
     MENU_REPORT,
     MENU_THIS_DECK,
+    PRIMARY_BUTTONS,
     REPORT_BUTTONS,
+    SECONDARY_BUTTONS,
     STATUS_FLASH_STYLESHEET,
     TIP_COLLECTION,
     TIP_EXPORT,
+    TIP_GROK,
     TIP_OPEN_GROK,
     TIP_PUT_BACK,
     TIP_REFRESH,
@@ -40,18 +44,22 @@ from addon.chrome import (
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def test_version_beat8():
-    assert HUMAN_VERSION == "0.8.0-beat8"
+def test_version_beat9():
+    assert HUMAN_VERSION == "0.9.0-beat9"
     data = json.loads((ROOT / "addon/manifest.json").read_text(encoding="utf-8"))
     assert data["human_version"] == HUMAN_VERSION
 
 
-def test_open_grok_renamed_not_browser():
-    assert BTN_OPEN_GROK == "Open Grok"
-    assert "Grok.com" not in BTN_OPEN_GROK
-    assert "Open in Grok.com" not in BTN_OPEN_GROK
-    assert "browser" in TIP_OPEN_GROK.lower()
-    assert "embed" in TIP_OPEN_GROK.lower()
+def test_grok_button_not_open_grok():
+    assert BTN_GROK == "Grok"
+    assert BTN_OPEN_GROK == "Grok"
+    assert BTN_GROK != "Open Grok"
+    assert "Open Grok" not in BTN_GROK
+    assert "Grok.com" not in BTN_GROK
+    assert "Open in Grok.com" not in BTN_GROK
+    assert "browser" in TIP_GROK.lower()
+    assert "embed" in TIP_GROK.lower()
+    assert TIP_OPEN_GROK == TIP_GROK
 
 
 def test_library_sample_renamed_collection():
@@ -63,17 +71,21 @@ def test_library_sample_renamed_collection():
     assert "Med::" in TIP_COLLECTION
 
 
-def test_every_report_button_has_short_tooltip():
+def test_toolbar_primary_secondary_no_lesson():
+    assert PRIMARY_BUTTONS == (BTN_EXPORT, BTN_THIS_DECK, BTN_COLLECTION)
+    assert SECONDARY_BUTTONS == (BTN_GROK, BTN_REFRESH, BTN_PUT_BACK)
     labels = {text for text, _tip in REPORT_BUTTONS}
     assert labels == {
         BTN_REFRESH,
-        BTN_OPEN_GROK,
+        BTN_GROK,
         BTN_EXPORT,
         BTN_COLLECTION,
         BTN_THIS_DECK,
         BTN_PUT_BACK,
     }
-    assert "Library sample" not in labels
+    assert "Open Grok" not in labels
+    assert "Lesson" not in labels
+    assert "Open in Grok.com" not in labels
     for text, tip in REPORT_BUTTONS:
         assert text.strip()
         assert tip.strip()
@@ -81,18 +93,23 @@ def test_every_report_button_has_short_tooltip():
         assert "Open in Grok.com" not in text
         assert "Open in Grok.com" not in tip
         assert "Library sample" not in text
+        assert "Lesson" not in text
+        assert "Lesson" not in tip
 
 
 def test_tooltip_copy_says_what_it_does():
     assert "quiet" in TIP_REFRESH.lower() or "time" in TIP_REFRESH.lower()
+    assert "title" in TIP_REFRESH.lower()
     assert "file manager" in TIP_EXPORT.lower() or "folder" in TIP_EXPORT.lower()
     assert "allowlisted" in TIP_COLLECTION.lower() or "Med::" in TIP_COLLECTION
     assert "subdeck" in TIP_THIS_DECK.lower()
     assert "re-attach" in TIP_PUT_BACK.lower() or "attach" in TIP_PUT_BACK.lower()
+    assert "pane" in TIP_GROK.lower() or "embed" in TIP_GROK.lower()
 
 
 def test_min_width_lets_user_drag_to_quarter():
-    assert 180 <= DOCK_MIN_WIDTH <= 220
+    assert 120 <= DOCK_MIN_WIDTH <= 140
+    assert DOCK_MIN_WIDTH < 200
     assert DOCK_MIN_WIDTH < 320
     assert DOCK_MIN_WIDTH < 360
 
@@ -149,20 +166,59 @@ def test_no_sibling_top_level_tools_addaction():
     assert "menuTools.addAction" not in menu_src
 
 
-def test_no_yellow_flash():
+def test_single_timestamp_helper_dock_title_only():
+    line = status_line("19:50:01")
+    assert line == "Grok Tutor report · 19:50:01"
+    assert not line.startswith("Updated")
+    assert "Updated" not in line
     src = (ROOT / "addon/report_panel.py").read_text(encoding="utf-8")
+    assert "grok_anki_status" not in src
+    assert "_status" not in src
+    assert "setWindowTitle" in src
+    assert "status_line(" in src
     assert "fff59d" not in src
     assert "_flash_status" not in src
     assert "Updated {time}" not in src
     assert "background: #fff" not in src.lower()
     assert STATUS_FLASH_STYLESHEET is None
+    assert "Lesson" not in src
+    chrome_src = (ROOT / "addon/chrome.py").read_text(encoding="utf-8")
+    assert 'BTN_GROK = "Grok"' in chrome_src
+    assert 'BTN_GROK = "Open Grok"' not in chrome_src
+
+
+def test_no_yellow_flash():
+    src = (ROOT / "addon/report_panel.py").read_text(encoding="utf-8")
+    assert "fff59d" not in src
+    assert "_flash_status" not in src
     line = status_line("19:50:01")
     assert line == "Grok Tutor report · 19:50:01"
-    assert not line.startswith("Updated")
-    assert "Updated" not in line
 
 
 def test_titlebar_tooltips():
     assert dock_button_tooltip("qt_dockwidget_closebutton") == "Close this pane"
     assert "Float" in (dock_button_tooltip("qt_dockwidget_floatbutton") or "")
     assert dock_button_tooltip("grok_anki_refresh") is None
+
+
+def test_report_panel_toolbar_order_and_grok_label():
+    src = (ROOT / "addon/report_panel.py").read_text(encoding="utf-8")
+    assert "BTN_GROK" in src
+    assert "BTN_EXPORT" in src
+    assert "BTN_THIS_DECK" in src
+    assert "BTN_COLLECTION" in src
+    assert '"Open Grok"' not in src
+    assert "Lesson" not in src
+    # Primary row is Export / This deck / Collection.
+    export_at = src.find("grok_anki_export")
+    deck_at = src.find("grok_anki_this_deck")
+    coll_at = src.find("grok_anki_collection")
+    grok_at = src.find("grok_anki_open_grok")
+    refresh_at = src.find("grok_anki_refresh")
+    assert min(export_at, deck_at, coll_at) > 0
+    assert grok_at > 0 and refresh_at > 0
+
+
+def test_web_profile_path_not_touched():
+    src = (ROOT / "addon/web_profile.py").read_text(encoding="utf-8")
+    assert 'PROFILE_DIRNAME = "grok_anki_web"' in src

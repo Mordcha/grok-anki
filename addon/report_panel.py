@@ -1,4 +1,4 @@
-# Local Qt report dock. Open Grok is embed-first (pane / URL / clipboard).
+# Local Qt report dock. Grok is embed-first (pane / URL / clipboard).
 
 from __future__ import annotations
 
@@ -12,7 +12,6 @@ from aqt.qt import (
     QApplication,
     QDockWidget,
     QHBoxLayout,
-    QLabel,
     QPushButton,
     Qt,
     QTimer,
@@ -25,7 +24,7 @@ from aqt.utils import tooltip
 from .chrome import (
     BTN_COLLECTION,
     BTN_EXPORT,
-    BTN_OPEN_GROK,
+    BTN_GROK,
     BTN_REFRESH,
     BTN_THIS_DECK,
     DOCK_MIN_WIDTH,
@@ -35,7 +34,7 @@ from .chrome import (
     MENU_THIS_DECK,
     TIP_COLLECTION,
     TIP_EXPORT,
-    TIP_OPEN_GROK,
+    TIP_GROK,
     TIP_REFRESH,
     TIP_REPORT_ACTION,
     TIP_THIS_DECK,
@@ -43,7 +42,14 @@ from .chrome import (
     TOOLS_MENU,
     status_line,
 )
-from .dock_chrome import current_side, qt_area, register_dock, set_global_dock_side
+from .dock_chrome import (
+    all_docks,
+    apply_narrow_policy,
+    current_side,
+    qt_area,
+    register_dock,
+    set_global_dock_side,
+)
 from .export_report import default_export_dir, export_report, reveal_in_file_manager
 from .local_agg import (
     MODE_COLLECTION,
@@ -75,13 +81,45 @@ from aqt.qt import QTextEdit
 
 _dock: QDockWidget | None = None
 _text: QTextEdit | None = None
-_status: QLabel | None = None
 _action: QAction | None = None
 _lib_btn: QPushButton | None = None
 _deck_btn: QPushButton | None = None
 _put_back: QPushButton | None = None
 _mode: str = MODE_COLLECTION
 _did_setup = False
+_last_narrow: tuple[int, int, float] | None = None
+
+
+if QTextBrowser is not None:
+    class _NarrowText(QTextBrowser):
+        def minimumSizeHint(self):
+            from aqt.qt import QSize
+
+            return QSize(0, 0)
+
+        def sizeHint(self):
+            from aqt.qt import QSize
+
+            try:
+                h = super().sizeHint().height()
+            except Exception:
+                h = 80
+            return QSize(0, h)
+else:  # pragma: no cover
+    class _NarrowText(QTextEdit):
+        def minimumSizeHint(self):
+            from aqt.qt import QSize
+
+            return QSize(0, 0)
+
+        def sizeHint(self):
+            from aqt.qt import QSize
+
+            try:
+                h = super().sizeHint().height()
+            except Exception:
+                h = 80
+            return QSize(0, h)
 
 
 def _sync_action(visible: bool) -> None:
@@ -104,8 +142,17 @@ def _anki_base() -> Path | None:
     return Path(base)
 
 
+def _env_first(*names: str) -> str:
+    for n in names:
+        v = os.environ.get(n)
+        if v:
+            return v
+    return ""
+
+
 def _auto_env() -> bool:
     keys = (
+        "GROK_ANKI_BEAT9_AUTO",
         "GROK_ANKI_BEAT8_AUTO",
         "GROK_ANKI_BEAT7_AUTO",
         "GROK_ANKI_BEAT5_AUTO",
@@ -114,6 +161,15 @@ def _auto_env() -> bool:
         "GROK_ANKI_BEAT2_AUTO",
     )
     return any(os.environ.get(k) == "1" for k in keys)
+
+
+def _beat9() -> bool:
+    return bool(
+        os.environ.get("GROK_ANKI_BEAT9_AUTO") == "1"
+        or os.environ.get("GROK_ANKI_BEAT9_PROOF")
+        or os.environ.get("GROK_ANKI_BEAT9_DUMP")
+        or os.environ.get("GROK_ANKI_BEAT9_NARROW") == "1"
+    )
 
 
 def _current_report():
@@ -141,12 +197,9 @@ def _dump_beat3(result: OpenResult) -> None:
 
 
 def _mark_updated() -> str:
-    """Quiet title/status courtesy line. No yellow flash, no 'Updated' banner."""
+    """Quiet dock-title courtesy line. No in-panel status widget, no yellow flash."""
     ts = datetime.now().strftime("%H:%M:%S")
     line = status_line(ts)
-    if _status is not None:
-        _status.setText(line)
-        _status.setStyleSheet("")
     if _dock is not None:
         _dock.setWindowTitle(line)
     return line
@@ -161,6 +214,92 @@ def _set_report_text(plain: str, rich: str | None = None) -> None:
         _text.setPlainText(plain)
 
 
+def _style_primary(btn: QPushButton) -> None:
+    apply_narrow_policy(btn)
+    try:
+        f = btn.font()
+        f.setBold(True)
+        btn.setFont(f)
+    except Exception:
+        pass
+    try:
+        btn.setStyleSheet("QPushButton { padding: 4px 6px; }")
+    except Exception:
+        pass
+
+
+def _style_secondary(btn: QPushButton) -> None:
+    apply_narrow_policy(btn)
+    try:
+        btn.setFlat(True)
+    except Exception:
+        pass
+    try:
+        f = btn.font()
+        if f.pointSize() > 0:
+            f.setPointSize(max(8, f.pointSize() - 1))
+        btn.setFont(f)
+    except Exception:
+        pass
+
+
+def _allow_wrap(text) -> None:
+    apply_narrow_policy(text, ignored=True)
+    try:
+        text.setLineWrapMode(QTextEdit.LineWrapMode.WidgetWidth)
+    except Exception:
+        pass
+    try:
+        from aqt.qt import QTextOption
+
+        text.setWordWrapMode(QTextOption.WrapMode.WrapAnywhere)
+    except Exception:
+        pass
+    try:
+        text.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+    except Exception:
+        pass
+    try:
+        doc = text.document()
+        if doc is not None:
+            doc.setDocumentMargin(4)
+    except Exception:
+        pass
+
+
+def _force_narrow() -> tuple[int, int, float]:
+    """Resize report + Grok docks to ≤25% of the main window. Returns dock, mw, pct."""
+    global _last_narrow
+    try:
+        mw.resize(1280, 800)
+    except Exception:
+        pass
+    QApplication.processEvents()
+    mw_w = max(1, int(mw.width()))
+    cap25 = max(1, int(mw_w * 0.25))
+    target = min(cap25, max(DOCK_MIN_WIDTH, int(mw_w * 0.20)))
+    docks = []
+    try:
+        docks = [d for d in all_docks() if d is not None]
+    except Exception:
+        docks = [_dock] if _dock is not None else []
+    if docks:
+        try:
+            mw.resizeDocks(docks, [target] * len(docks), Qt.Orientation.Horizontal)
+        except Exception:
+            for d in docks:
+                try:
+                    d.resize(target, d.height())
+                except Exception:
+                    pass
+    QApplication.processEvents()
+    dock_w = int(_dock.width()) if _dock is not None else 0
+    mw_w = max(1, int(mw.width()))
+    pct = 100.0 * dock_w / mw_w
+    _last_narrow = (dock_w, mw_w, pct)
+    return dock_w, mw_w, pct
+
+
 def _chrome_dump() -> str:
     lines = [
         f"version={HUMAN_VERSION}",
@@ -170,14 +309,39 @@ def _chrome_dump() -> str:
         f"dock_min_const={DOCK_MIN_WIDTH}",
         f"tools_menu={TOOLS_MENU}",
         "status_flash=0",
+        "status_widget=0",
         f"web_profile={grok_web_storage_path(_anki_base())}",
     ]
-    if _status is not None:
-        lines.append(f"status={_status.text()}")
-        lines.append(f"status_stylesheet={_status.styleSheet()}")
     if _dock is not None:
         lines.append(f"dock_title={_dock.windowTitle()}")
-        lines.append(f"floating={bool(_dock.isFloating())}")
+        lines.append(f"floating={int(bool(_dock.isFloating()))}")
+        lines.append(f"dock_width={_dock.width()}")
+    try:
+        lines.append(f"mw_width={mw.width()}")
+    except Exception:
+        lines.append("mw_width=0")
+    if _dock is not None:
+        try:
+            mw_w = max(1, int(mw.width()))
+            pct = 100.0 * int(_dock.width()) / mw_w
+        except Exception:
+            pct = 0.0
+        lines.append(f"dock_pct={pct:.1f}")
+        lines.append(f"narrow_ok={int(pct <= 25.5)}")
+    if _last_narrow is not None:
+        dw, mw_w, pct = _last_narrow
+        lines.append(f"narrow_dock_width={dw}")
+        lines.append(f"narrow_mw_width={mw_w}")
+        lines.append(f"narrow_pct={pct:.1f}")
+    try:
+        from . import grok_pane as gp
+
+        gd = getattr(gp, "_dock", None)
+        if gd is not None:
+            lines.append(f"grok_dock_width={gd.width()}")
+            lines.append(f"grok_dock_min={gd.minimumWidth()}")
+    except Exception:
+        pass
     body = _dock.widget() if _dock is not None else None
     if body is not None:
         for btn in body.findChildren(QPushButton):
@@ -193,16 +357,21 @@ def _chrome_dump() -> str:
 
 
 def _write_dump() -> None:
-    dump = (
-        os.environ.get("GROK_ANKI_BEAT8_DUMP")
-        or os.environ.get("GROK_ANKI_BEAT7_DUMP")
-        or os.environ.get("GROK_ANKI_BEAT2_DUMP")
-        or os.environ.get("GROK_ANKI_BEAT5_DUMP")
+    dump = _env_first(
+        "GROK_ANKI_BEAT9_DUMP",
+        "GROK_ANKI_BEAT8_DUMP",
+        "GROK_ANKI_BEAT7_DUMP",
+        "GROK_ANKI_BEAT2_DUMP",
+        "GROK_ANKI_BEAT5_DUMP",
     )
     if not dump:
         return
     try:
-        if os.environ.get("GROK_ANKI_BEAT8_DUMP") or os.environ.get("GROK_ANKI_BEAT7_DUMP"):
+        if _env_first(
+            "GROK_ANKI_BEAT9_DUMP",
+            "GROK_ANKI_BEAT8_DUMP",
+            "GROK_ANKI_BEAT7_DUMP",
+        ):
             Path(dump).write_text(_chrome_dump(), encoding="utf-8")
         elif _text is not None:
             Path(dump).write_text(_text.toPlainText(), encoding="utf-8")
@@ -247,10 +416,13 @@ def _set_mode(mode: str) -> None:
 
 
 def _grab_proof(path: str | None = None) -> None:
-    """AUTO prove: grab dock (else mw) after refresh. No collection writes."""
-    dest_s = path or os.environ.get("GROK_ANKI_BEAT8_PROOF") or os.environ.get(
-        "GROK_ANKI_BEAT7_PROOF"
-    ) or os.environ.get("GROK_ANKI_BEAT5_PROOF")
+    """AUTO prove: grab mw after optional narrow resize. No collection writes."""
+    dest_s = path or _env_first(
+        "GROK_ANKI_BEAT9_PROOF",
+        "GROK_ANKI_BEAT8_PROOF",
+        "GROK_ANKI_BEAT7_PROOF",
+        "GROK_ANKI_BEAT5_PROOF",
+    )
     if not dest_s:
         return
     try:
@@ -259,21 +431,31 @@ def _grab_proof(path: str | None = None) -> None:
         if _dock is not None:
             _dock.setVisible(True)
             _dock.raise_()
+        narrow_on = (
+            os.environ.get("GROK_ANKI_BEAT9_NARROW") == "1"
+            or _beat9()
+            or os.environ.get("GROK_ANKI_BEAT8_NARROW") == "1"
+        )
+        if narrow_on:
+            _force_narrow()
+        else:
             try:
-                narrow = os.environ.get("GROK_ANKI_BEAT8_NARROW") == "1"
-                target_w = DOCK_MIN_WIDTH if narrow else 620
-                mw.resizeDocks([_dock], [target_w], Qt.Orientation.Horizontal)
+                mw.resize(1280, 800)
+                mw.resizeDocks([_dock], [620], Qt.Orientation.Horizontal)
             except Exception:
                 pass
-        try:
-            mw.resize(1280, 800)
-        except Exception:
-            pass
         QApplication.processEvents()
-        target = _dock if _dock is not None else mw
-        pix = target.grab()
-        if pix is None or pix.width() < 300:
+        floating = bool(_dock is not None and _dock.isFloating())
+        if floating and _dock is not None:
+            pix = _dock.grab()
+            if pix is None or pix.width() < 50:
+                pix = mw.grab()
+        else:
+            # Whole-window grab so dock-vs-mw ratio is visible (narrow prove).
             pix = mw.grab()
+            if pix is None or pix.width() < 200:
+                target = _dock if _dock is not None else mw
+                pix = target.grab()
         if not pix.save(str(dest), "PNG"):
             pix = mw.grab()
             pix.save(str(dest), "PNG")
@@ -305,9 +487,9 @@ def export_current() -> None:
             pass
     tooltip(f"Saved report: {result.markdown_path}", period=6000)
     _mark_updated()
-    if _auto_env() and os.environ.get("GROK_ANKI_BEAT8_REVEAL") != "1" and os.environ.get(
-        "GROK_ANKI_BEAT7_REVEAL"
-    ) != "1":
+    if _auto_env() and os.environ.get("GROK_ANKI_BEAT9_REVEAL") != "1" and os.environ.get(
+        "GROK_ANKI_BEAT8_REVEAL"
+    ) != "1" and os.environ.get("GROK_ANKI_BEAT7_REVEAL") != "1":
         return
     try:
         reveal_in_file_manager(result.markdown_path)
@@ -325,7 +507,7 @@ def open_in_grok() -> None:
         prompt = build_prompt(report)
         result = open_sanitized(prompt)
     except Exception as e:
-        tooltip(f"Open Grok failed: {type(e).__name__}", period=5000)
+        tooltip(f"Grok failed: {type(e).__name__}", period=5000)
         dump = os.environ.get("GROK_ANKI_BEAT3_DUMP")
         if dump:
             try:
@@ -340,6 +522,12 @@ def open_in_grok() -> None:
             _set_report_text(format_report(report), format_report_html(report))
         except Exception:
             pass
+    try:
+        from . import grok_pane
+
+        grok_pane.focus_pane()
+    except Exception:
+        pass
     _dump_beat3(result)
     _mark_updated()
 
@@ -354,69 +542,86 @@ def _mk_btn(parent: QWidget, text: str, tip: str, name: str, handler) -> QPushBu
     btn = QPushButton(text, parent)
     btn.setObjectName(name)
     btn.setToolTip(tip)
+    apply_narrow_policy(btn)
     qconnect(btn.clicked, lambda _=False: handler())
     return btn
 
 
 def _ensure_dock() -> QDockWidget:
-    global _dock, _text, _status, _lib_btn, _deck_btn, _put_back
+    global _dock, _text, _lib_btn, _deck_btn, _put_back
     if _dock is not None:
         return _dock
     body = QWidget(mw)
+    apply_narrow_policy(body, ignored=True)
     layout = QVBoxLayout(body)
-    row = QHBoxLayout()
-    btn = _mk_btn(body, BTN_REFRESH, TIP_REFRESH, "grok_anki_refresh", refresh)
-    open_btn = _mk_btn(
-        body, BTN_OPEN_GROK, TIP_OPEN_GROK, "grok_anki_open_grok", open_in_grok
-    )
+    layout.setContentsMargins(6, 4, 6, 4)
+    layout.setSpacing(4)
+    try:
+        from aqt.qt import QLayout
+
+        layout.setSizeConstraint(QLayout.SizeConstraint.SetNoConstraint)
+    except Exception:
+        pass
+
+    title_row = QHBoxLayout()
+    title_row.setSpacing(4)
+    grok_btn = _mk_btn(body, BTN_GROK, TIP_GROK, "grok_anki_open_grok", open_in_grok)
+    _style_secondary(grok_btn)
+    refresh_btn = _mk_btn(body, BTN_REFRESH, TIP_REFRESH, "grok_anki_refresh", refresh)
+    _style_secondary(refresh_btn)
+    title_row.addWidget(grok_btn)
+    title_row.addStretch(1)
+    title_row.addWidget(refresh_btn)
+
+    primary = QHBoxLayout()
+    primary.setSpacing(4)
     export_btn = _mk_btn(body, BTN_EXPORT, TIP_EXPORT, "grok_anki_export", export_current)
+    _style_primary(export_btn)
     lib_btn = QPushButton(BTN_COLLECTION, body)
     lib_btn.setObjectName("grok_anki_collection")
     lib_btn.setToolTip(TIP_COLLECTION)
     lib_btn.setCheckable(True)
     lib_btn.setChecked(_mode == MODE_COLLECTION)
     qconnect(lib_btn.clicked, lambda _=False: _set_mode(MODE_COLLECTION))
+    _style_primary(lib_btn)
     deck_btn = QPushButton(BTN_THIS_DECK, body)
     deck_btn.setObjectName("grok_anki_this_deck")
     deck_btn.setToolTip(TIP_THIS_DECK)
     deck_btn.setCheckable(True)
     deck_btn.setChecked(_mode == MODE_DECK)
     qconnect(deck_btn.clicked, lambda _=False: _set_mode(MODE_DECK))
+    _style_primary(deck_btn)
     if QButtonGroup is not None:
         mode_grp = QButtonGroup(body)
         mode_grp.setExclusive(True)
         mode_grp.addButton(lib_btn)
         mode_grp.addButton(deck_btn)
-    row.addWidget(btn)
-    row.addWidget(open_btn)
-    row.addWidget(export_btn)
-    row.addWidget(lib_btn)
-    row.addWidget(deck_btn)
-    row.addStretch(1)
-    if QTextBrowser is not None:
-        text = QTextBrowser(body)
+    primary.addWidget(export_btn, 1)
+    primary.addWidget(deck_btn, 1)
+    primary.addWidget(lib_btn, 1)
+
+    text = _NarrowText(body)
+    if QTextBrowser is not None and isinstance(text, QTextBrowser):
         text.setOpenExternalLinks(False)
         if hasattr(text, "setOpenLinks"):
             text.setOpenLinks(False)
-    else:
-        text = QTextEdit(body)
     text.setReadOnly(True)
     text.setObjectName("grok_anki_report_text")
-    status = QLabel("", body)
-    status.setObjectName("grok_anki_status")
-    layout.addLayout(row)
-    layout.addWidget(status)
-    layout.addWidget(text)
+    _allow_wrap(text)
+
+    layout.addLayout(title_row)
+    layout.addLayout(primary)
+    layout.addWidget(text, 1)
     dock = QDockWidget(DOCK_TITLE, mw)
     dock.setObjectName("grok_anki_report")
     dock.setWidget(body)
     mw.addDockWidget(qt_area(current_side()), dock)
     register_dock(dock)
     put_back = make_put_back_button(dock, body, "grok_anki_put_back")
-    row.addWidget(put_back)
+    _style_secondary(put_back)
+    title_row.addWidget(put_back)
     qconnect(dock.visibilityChanged, _on_visibility)
     _text = text
-    _status = status
     _lib_btn = lib_btn
     _deck_btn = deck_btn
     _put_back = put_back
@@ -447,8 +652,10 @@ def _float_then_grab() -> None:
     _dock.setFloating(True)
     QApplication.processEvents()
     _write_dump()
-    float_proof = os.environ.get("GROK_ANKI_BEAT8_FLOAT_PROOF") or os.environ.get(
-        "GROK_ANKI_BEAT7_FLOAT_PROOF"
+    float_proof = _env_first(
+        "GROK_ANKI_BEAT9_FLOAT_PROOF",
+        "GROK_ANKI_BEAT8_FLOAT_PROOF",
+        "GROK_ANKI_BEAT7_FLOAT_PROOF",
     )
     if float_proof:
         _grab_proof(float_proof)
@@ -477,17 +684,16 @@ def setup() -> None:
     auto_beat5 = os.environ.get("GROK_ANKI_BEAT5_AUTO") == "1"
     auto_beat7 = os.environ.get("GROK_ANKI_BEAT7_AUTO") == "1"
     auto_beat8 = os.environ.get("GROK_ANKI_BEAT8_AUTO") == "1"
+    auto_beat9 = os.environ.get("GROK_ANKI_BEAT9_AUTO") == "1"
     auto_proof = bool(
-        (
-            os.environ.get("GROK_ANKI_BEAT8_PROOF")
-            or os.environ.get("GROK_ANKI_BEAT7_PROOF")
-            or os.environ.get("GROK_ANKI_BEAT5_PROOF")
-            or ""
+        _env_first(
+            "GROK_ANKI_BEAT9_PROOF",
+            "GROK_ANKI_BEAT8_PROOF",
+            "GROK_ANKI_BEAT7_PROOF",
+            "GROK_ANKI_BEAT5_PROOF",
         ).strip()
     )
-    mode_env = os.environ.get("GROK_ANKI_BEAT8_MODE") or os.environ.get(
-        "GROK_ANKI_BEAT7_MODE"
-    )
+    mode_env = _env_first("GROK_ANKI_BEAT9_MODE", "GROK_ANKI_BEAT8_MODE", "GROK_ANKI_BEAT7_MODE")
     if mode_env == "deck":
         _mode = MODE_DECK
     if (
@@ -497,12 +703,13 @@ def setup() -> None:
         or auto_beat5
         or auto_beat7
         or auto_beat8
+        or auto_beat9
         or auto_proof
     ):
         from aqt import gui_hooks
 
         def _auto_open() -> None:
-            side_env = (os.environ.get("GROK_ANKI_BEAT8_SIDE") or "").strip().lower()
+            side_env = _env_first("GROK_ANKI_BEAT9_SIDE", "GROK_ANKI_BEAT8_SIDE").strip().lower()
             if side_env in ("left", "right"):
                 set_global_dock_side(side_env)
             dock = _ensure_dock()
@@ -512,24 +719,27 @@ def setup() -> None:
             refresh()
             if auto_grok:
                 open_in_grok()
-            if auto_beat5 or auto_beat7 or auto_beat8:
+            if auto_beat5 or auto_beat7 or auto_beat8 or auto_beat9:
                 export_current()
-            delay_raw = (
-                os.environ.get("GROK_ANKI_BEAT8_PROOF_DELAY_MS")
-                or os.environ.get("GROK_ANKI_BEAT7_PROOF_DELAY_MS")
-                or os.environ.get("GROK_ANKI_BEAT5_PROOF_DELAY_MS")
-                or "800"
-            )
+            delay_raw = _env_first(
+                "GROK_ANKI_BEAT9_PROOF_DELAY_MS",
+                "GROK_ANKI_BEAT8_PROOF_DELAY_MS",
+                "GROK_ANKI_BEAT7_PROOF_DELAY_MS",
+                "GROK_ANKI_BEAT5_PROOF_DELAY_MS",
+            ) or "800"
             try:
                 delay = int(delay_raw)
             except ValueError:
                 delay = 800
             if auto_proof:
                 QTimer.singleShot(max(0, delay), lambda: _grab_proof())
-            float_on = os.environ.get("GROK_ANKI_BEAT8_FLOAT") == "1" or (
-                auto_beat7 and os.environ.get("GROK_ANKI_BEAT7_FLOAT") == "1"
-            )
+            float_on = os.environ.get("GROK_ANKI_BEAT9_FLOAT") == "1" or os.environ.get(
+                "GROK_ANKI_BEAT8_FLOAT"
+            ) == "1" or (auto_beat7 and os.environ.get("GROK_ANKI_BEAT7_FLOAT") == "1")
             if float_on:
                 QTimer.singleShot(max(0, delay) + 400, _float_then_grab)
+            if auto_beat9:
+                extra = 400 if float_on else 0
+                QTimer.singleShot(max(0, delay) + extra + 1800, mw.close)
 
         gui_hooks.main_window_did_init.append(_auto_open)

@@ -18,11 +18,13 @@ from .queries import sample_queries
 # Caps (scheduling samples only — never note fields / card HTML).
 # CARD_CAP: per-query sample for allowlisted build_report + single-deck scan.
 # PER_CLUSTER_CAP: rows per subdeck / cluster when iterating children.
-# COLLECTION_CARD_CAP: total card ids for a whole-collection scan.
+# COLLECTION_CARD_CAP: total card ids for a whole-collection scan
+#   (ORDER BY lapses DESC, ivl ASC — hardest first). Beat 8 was 800; 1500 is
+#   still a cheap LIMIT on scheduling columns only (no fields / HTML).
 # CLUSTER_CAP: max clusters shown (largest / weakest kept).
 CARD_CAP = 200
 PER_CLUSTER_CAP = 80
-COLLECTION_CARD_CAP = 800
+COLLECTION_CARD_CAP = 1500
 CLUSTER_CAP = 40
 MODE_LIBRARY = "library"
 MODE_COLLECTION = "collection"
@@ -561,7 +563,7 @@ def build_collection_report(
 
     Group: SCHEMA `collection_card_grouping_key` (Med:: / allowlisted tags)
     else full deck/subdeck path. Caps: COLLECTION_CARD_CAP ids, PER_CLUSTER_CAP
-    rows/cluster, CLUSTER_CAP clusters.
+    rows/cluster, CLUSTER_CAP clusters. Header copy: collection_cap_header().
     """
     today = _source_today(source)
     n = max(0, min(int(cap), COLLECTION_CARD_CAP))
@@ -629,6 +631,15 @@ def build_collection_report(
     )
 
 
+def collection_cap_header(cap: int | None = None) -> str:
+    """Plain-English Collection header. N is the scan cap, not a live count."""
+    n = COLLECTION_CARD_CAP if cap is None else int(cap)
+    return (
+        f"Sampled up to {n} cards (hardest first) for speed — "
+        "not every card in the collection."
+    )
+
+
 def format_cluster_line(cluster: Cluster) -> str:
     """UI line: label + human stats. No query=, no sampled/count."""
     if cluster.error:
@@ -671,6 +682,7 @@ def format_report(report: Report) -> str:
         lines.append("")
     else:
         lines.append("Collection")
+        lines.append(collection_cap_header())
         lines.append("")
     signal = has_review_signal(report.clusters)
 

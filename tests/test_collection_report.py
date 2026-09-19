@@ -13,6 +13,8 @@ from addon.local_agg import (
     AnkiColSource,
     CardRow,
     build_collection_report,
+    collection_cap_header,
+    format_report,
 )
 from addon.report_html import format_report_html
 
@@ -94,18 +96,28 @@ def test_collection_caps_ids_and_clusters():
 
 def test_collection_html_says_collection_not_library():
     rows = [_row(), _row(tags="Med::TOP200", factor=1800, lapses=4, ivl=3, reps=6)]
-    html = format_report_html(build_collection_report(FakeSource(rows)))
+    report = build_collection_report(FakeSource(rows))
+    html = format_report_html(report)
     assert "Collection" in html
     assert "Library sample" not in html
     assert "query=" not in html
     assert "flds" not in html
+    assert collection_cap_header() in html
+    plain = format_report(report)
+    assert collection_cap_header() in plain
+    assert "hardest first" in plain
 
 
 def test_collection_documented_caps():
-    assert COLLECTION_CARD_CAP == 800
+    assert COLLECTION_CARD_CAP == 1500
     assert PER_CLUSTER_CAP == 80
     assert CLUSTER_CAP == 40
     assert COLLECTION_CARD_CAP >= 200
+    copy = collection_cap_header()
+    assert "1500" in copy
+    assert "hardest first" in copy
+    assert "not every card in the collection" in copy
+    assert collection_cap_header(800).startswith("Sampled up to 800")
 
 
 def test_anki_col_source_collection_ids_sql_no_fields():
