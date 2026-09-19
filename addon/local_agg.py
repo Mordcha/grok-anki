@@ -1,11 +1,12 @@
 """In-process allowlisted cluster stats. Scheduling attrs only. No note fields.
 
-Uses mw.col.find_cards + card queue/factor/lapses/ivl + notes.tags (SQL tags
-column only) + deck name. Never notesInfo, never flds/sfld, never card HTML.
+Uses mw.col.find_cards + card queue/factor/lapses/ivl/reps/due + notes.tags (SQL
+tags column only) + deck name. Never notesInfo, never flds/sfld, never card HTML.
 """
 
 from __future__ import annotations
 
+import os
 from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -17,6 +18,12 @@ from .queries import sample_queries
 CARD_CAP = 200
 # anki.consts: QUEUE_TYPE_LRN=1, REV=2, DAY_LEARN_RELEARN=3
 DUEISH_QUEUES = frozenset({1, 2, 3})
+# due is collection-relative day only for review / day-learn. Learn (1) is unix ts.
+DAY_DUE_QUEUES = frozenset({2, 3})
+
+# Composite score cutoffs (see weakness_score / out/beat4-report-polish.md).
+STRONG_MAX = 2.0
+WATCH_MAX = 5.0
 
 
 @dataclass(frozen=True)
@@ -27,6 +34,8 @@ class CardRow:
     ivl: int
     deck_name: str = ""
     tags: str | Sequence[str] = ""
+    reps: int = 0
+    due: int | None = None
 
 
 class CardSource(Protocol):
@@ -44,6 +53,9 @@ class Cluster:
     mean_ease: float
     mean_lapses: float
     mean_interval: float
+    mean_reps: float = 0.0
+    due_load: float = 0.0
+    overdue_frac: float = 0.0
     error: str | None = None
 
 
@@ -74,7 +86,8 @@ def ease_from_factor(factor: int) -> float:
 
 def has_review_signal(clusters: Sequence[Cluster]) -> bool:
     return any(
-        c.sampled > 0 and (c.mean_lapses > 0 or c.mean_ease > 0)
+        c.sampled > 0
+        and (c.mean_lapses > 0 or c.mean_ease > 0 or c.mean_reps > 0)
         for c in clusters
         if c.error is None
     )
@@ -91,9 +104,34 @@ def _label(query: str, rows: Sequence[CardRow]) -> str:
     return Counter(keys).most_common(1)[0][0]
 
 
-def cluster_from_rows(query: str, count: int, rows: Sequence[CardRow]) -> Cluster:
+def _overdue_count(rows: Sequence[CardRow], today: int | None) -> int:
+    """Review/day-learn cards with due < collection day. No clock → 0.
+
+    card.due units: queue 0 = new order (not a date); queue 1 = unix timestamp
+    (not mixed with sched.today); queue 2/3 = days since collection creation.
+    """
+    if today is None:
+        return 0
+    n = 0
+    for r in rows:
+        if r.queue not in DAY_DUE_QUEUES or r.due is None:
+            continue
+        if r.due < today:
+            n += 1
+    return n
+
+
+def cluster_from_rows(
+    query: str,
+    count: int,
+    rows: Sequence[CardRow],
+    *,
+    today: int | None = None,
+) -> Cluster:
     sampled = len(rows)
     dueish = sum(1 for r in rows if r.queue in DUEISH_QUEUES)
+    due_load = (dueish / sampled) if sampled else 0.0
+    overdue_frac = (_overdue_count(rows, today) / sampled) if sampled else 0.0
     return Cluster(
         query=query,
         label=_label(query, rows),
@@ -103,12 +141,59 @@ def cluster_from_rows(query: str, count: int, rows: Sequence[CardRow]) -> Cluste
         mean_ease=_mean([ease_from_factor(r.factor) for r in rows]),
         mean_lapses=_mean([float(r.lapses) for r in rows]),
         mean_interval=_mean([float(r.ivl) for r in rows]),
+        mean_reps=_mean([float(r.reps) for r in rows]),
+        due_load=due_load,
+        overdue_frac=overdue_frac,
     )
 
 
 def weakness_score(cluster: Cluster) -> float:
-    """Higher lapses / lower ease → weaker."""
-    return cluster.mean_lapses / max(cluster.mean_ease, 1.0)
+    """Higher = weaker. Composite, not mean_lapses/ease alone.
+
+    score = mean_lapses
+          + ease_gap
+          + ivl_pressure
+          + due_load
+          + 3 * overdue_frac
+          + lapse_density
+
+    ease_gap      = max(0, 250 - mean_ease) / 50   if mean_ease > 0 else 0
+    ivl_pressure  = min(5, 10 / mean_interval)     if mean_interval > 0 else 0
+    lapse_density = mean_lapses / mean_reps        if mean_reps > 0 else 0
+    due_load      = dueish / sampled               (0 if sampled=0)
+    overdue_frac  = overdue / sampled if collection day clock else 0
+    """
+    ease_gap = 0.0
+    if cluster.mean_ease > 0:
+        ease_gap = max(0.0, 250.0 - cluster.mean_ease) / 50.0
+    ivl_p = 0.0
+    if cluster.mean_interval > 0:
+        ivl_p = min(5.0, 10.0 / cluster.mean_interval)
+    dens = 0.0
+    if cluster.mean_reps > 0:
+        dens = cluster.mean_lapses / cluster.mean_reps
+    return (
+        cluster.mean_lapses
+        + ease_gap
+        + ivl_p
+        + cluster.due_load
+        + 3.0 * cluster.overdue_frac
+        + dens
+    )
+
+
+def cluster_tier(cluster: Cluster) -> str:
+    if cluster.error:
+        return "error"
+    reviewed = cluster.mean_ease > 0 or cluster.mean_lapses > 0 or cluster.mean_reps > 0
+    if not reviewed and cluster.due_load == 0 and cluster.overdue_frac == 0:
+        return "new"
+    s = weakness_score(cluster)
+    if s >= WATCH_MAX:
+        return "weak"
+    if s >= STRONG_MAX:
+        return "watch"
+    return "strong"
 
 
 def _weak_key(cluster: Cluster) -> tuple[float, float, float]:
@@ -119,9 +204,30 @@ def rank_clusters(
     clusters: Sequence[Cluster],
 ) -> tuple[list[Cluster], list[Cluster]]:
     active = [c for c in clusters if c.count > 0 and c.error is None]
-    weaknesses = sorted(active, key=_weak_key, reverse=True)
-    strengths = sorted(active, key=_weak_key)
+    reviewed = [c for c in active if has_review_signal([c])]
+    strengths = sorted(
+        [c for c in reviewed if cluster_tier(c) == "strong"],
+        key=_weak_key,
+    )
+    weaknesses = sorted(
+        [c for c in reviewed if cluster_tier(c) != "strong"],
+        key=_weak_key,
+        reverse=True,
+    )
     return strengths, weaknesses
+
+
+def _source_today(source: CardSource) -> int | None:
+    getter = getattr(source, "collection_today", None)
+    if not callable(getter):
+        return None
+    try:
+        today = getter()
+    except Exception:
+        return None
+    if isinstance(today, bool) or not isinstance(today, int):
+        return None
+    return int(today)
 
 
 def build_report(
@@ -132,6 +238,7 @@ def build_report(
 ) -> Report:
     allowed = allowlisted_queries()
     qs = list(queries if queries is not None else sample_queries())
+    today = _source_today(source)
     clusters: list[Cluster] = []
     for raw in qs:
         q = (raw or "").strip()
@@ -159,19 +266,41 @@ def build_report(
         count = len(ids)
         sample_ids = ids[:cap]
         rows = list(source.card_rows(sample_ids)) if sample_ids else []
-        clusters.append(cluster_from_rows(q, count, rows))
+        clusters.append(cluster_from_rows(q, count, rows, today=today))
     strengths, weaknesses = rank_clusters(clusters)
     return Report(clusters=clusters, strengths=strengths, weaknesses=weaknesses)
 
 
 def format_cluster_line(cluster: Cluster) -> str:
+    """UI line: label + human stats. No query=, no sampled/count."""
+    if cluster.error:
+        return f"{cluster.label}  error={cluster.error}"
+    bits = [
+        cluster.label,
+        f"ease {cluster.mean_ease:.0f}",
+        f"lapses {cluster.mean_lapses:.2f}",
+        f"ivl {cluster.mean_interval:.0f}d",
+        f"due {cluster.due_load:.0%}",
+    ]
+    if cluster.mean_reps > 0:
+        bits.append(f"reps {cluster.mean_reps:.1f}")
+    if cluster.overdue_frac > 0:
+        bits.append(f"overdue {cluster.overdue_frac:.0%}")
+    bits.append(cluster_tier(cluster))
+    return "  ".join(bits)
+
+
+def format_cluster_debug(cluster: Cluster) -> str:
+    """Prove dump only (GROK_ANKI_SHOW_SAMPLES=1). Includes query and n=sampled/count."""
     if cluster.error:
         return f"{cluster.query}  error={cluster.error}"
     return (
         f"{cluster.label}  query={cluster.query}  "
         f"n={cluster.sampled}/{cluster.count}  dueish={cluster.dueish}  "
         f"ease={cluster.mean_ease:.1f}  lapses={cluster.mean_lapses:.2f}  "
-        f"ivl={cluster.mean_interval:.1f}"
+        f"ivl={cluster.mean_interval:.1f}  reps={cluster.mean_reps:.1f}  "
+        f"due_load={cluster.due_load:.2f}  overdue={cluster.overdue_frac:.2f}  "
+        f"score={weakness_score(cluster):.2f}  tier={cluster_tier(cluster)}"
     )
 
 
@@ -182,6 +311,8 @@ def format_report(report: Report) -> str:
     lines.append("Strengths")
     if not signal:
         lines.append("  (no review signal yet)")
+    elif not report.strengths:
+        lines.append("  (none)")
     else:
         for c in report.strengths:
             lines.append(f"  {format_cluster_line(c)}")
@@ -190,17 +321,27 @@ def format_report(report: Report) -> str:
     lines.append("Weaknesses")
     if not signal:
         lines.append("  (no review signal yet)")
+    elif not report.weaknesses:
+        lines.append("  (none)")
     else:
         for c in report.weaknesses:
             lines.append(f"  {format_cluster_line(c)}")
-    lines.append("")
 
-    lines.append("Sample counts")
-    if not report.clusters:
-        lines.append("  (none)")
-    else:
-        for c in report.clusters:
+    errors = [c for c in report.clusters if c.error]
+    if errors:
+        lines.append("")
+        lines.append("Errors")
+        for c in errors:
             lines.append(f"  {format_cluster_line(c)}")
+
+    if os.environ.get("GROK_ANKI_SHOW_SAMPLES") == "1":
+        lines.append("")
+        lines.append("Sample counts")
+        if not report.clusters:
+            lines.append("  (none)")
+        else:
+            for c in report.clusters:
+                lines.append(f"  {format_cluster_debug(c)}")
     return "\n".join(lines) + "\n"
 
 
@@ -240,6 +381,19 @@ class AnkiColSource:
             raise ValueError(f"refusing broad/empty find_cards query: {query!r}")
         return list(self.col.find_cards(q))  # type: ignore[attr-defined]
 
+    def collection_today(self) -> int | None:
+        """col.sched.today if it is a collection-relative day int; else None."""
+        sched = getattr(self.col, "sched", None)
+        today = getattr(sched, "today", None)
+        if callable(today):
+            try:
+                today = today()
+            except Exception:
+                return None
+        if isinstance(today, bool) or not isinstance(today, int):
+            return None
+        return int(today)
+
     def card_rows(self, ids: Sequence[int]) -> list[CardRow]:
         col = self.col
         out: list[CardRow] = []
@@ -248,6 +402,8 @@ class AnkiColSource:
             # tags column only — never flds / sfld / note().fields
             tags = col.db.scalar("select tags from notes where id = ?", card.nid)  # type: ignore[attr-defined]
             deck_name = col.decks.name(card.did)  # type: ignore[attr-defined]
+            reps_raw = getattr(card, "reps", 0)
+            due_raw = getattr(card, "due", None)
             out.append(
                 CardRow(
                     queue=int(card.queue),
@@ -256,6 +412,8 @@ class AnkiColSource:
                     ivl=int(card.ivl),
                     deck_name=str(deck_name),
                     tags=str(tags or ""),
+                    reps=int(reps_raw) if reps_raw is not None else 0,
+                    due=int(due_raw) if due_raw is not None else None,
                 )
             )
         return out

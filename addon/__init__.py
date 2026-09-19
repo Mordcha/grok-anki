@@ -1,4 +1,4 @@
-# Beat 3: local report + Open in Grok.com (sanitized aggregates).
+# Beat 4: richer local report (composite score, quiet dock).
 # Spike 1 Grok pane stays separate. No card HTML / note fields off-box.
 # No collection writes. No OE.
 

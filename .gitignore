@@ -15,3 +15,7 @@ out/*
 
 !out/beat3-gui-proof.png
 !out/beat3-prompt.txt
+
+!out/beat4-*.md
+!out/beat4-gui-proof.png
+!out/beat4-dump.txt

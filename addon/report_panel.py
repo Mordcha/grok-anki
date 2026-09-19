@@ -164,7 +164,8 @@ def setup() -> None:
 
     auto_report = os.environ.get("GROK_ANKI_BEAT2_AUTO") == "1"
     auto_grok = os.environ.get("GROK_ANKI_BEAT3_AUTO") == "1"
-    if auto_report or auto_grok:
+    auto_beat4 = os.environ.get("GROK_ANKI_BEAT4_AUTO") == "1"
+    if auto_report or auto_grok or auto_beat4:
         from aqt import gui_hooks
 
         def _auto_open() -> None:

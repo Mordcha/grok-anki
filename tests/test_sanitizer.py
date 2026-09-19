@@ -40,6 +40,9 @@ def test_prompt_uses_allowlisted_aggregates_only():
         mean_lapses=4.0,
         mean_interval=3.0,
         dueish=5,
+        due_load=1.0,
+        mean_reps=6.0,
+        overdue_frac=0.2,
     )
     prompt = build_prompt(
         _report(strong, weak, strengths=[strong, weak], weaknesses=[weak, strong])
@@ -52,9 +55,15 @@ def test_prompt_uses_allowlisted_aggregates_only():
     assert "ease=260.0" in prompt
     assert "lapses=4.00" in prompt
     assert "ivl=3.0" in prompt
+    assert "reps=" in prompt
+    assert "due_load=" in prompt
+    assert "score=" in prompt
+    assert "tier=" in prompt
     assert "Strengths:" in prompt
     assert "Weaknesses:" in prompt
     assert "Clusters:" in prompt
+    assert "query=" not in prompt
+    assert "sampled/" not in prompt
 
 
 def test_prompt_omits_query_and_field_text():
@@ -93,6 +102,7 @@ def test_no_review_signal_still_lists_clusters():
     assert "(no review signal yet)" in prompt
     assert "GrokTutor" in prompt
     assert "n=2" in prompt
+    assert "tier=new" in prompt
     assert "deck:GrokTutor::_smoke" not in prompt
 
 

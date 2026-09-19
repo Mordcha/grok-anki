@@ -2,6 +2,9 @@
 
 ## 2026-09-18
 
+- Beat 4: report polish. Composite `weakness_score` (lapses + ease gap + short ivl + due_load + overdue_frac + lapse density). Dock lines are label + human stats + tier; Sample counts hidden unless `GROK_ANKI_SHOW_SAMPLES=1`. CardRow reads `reps` and `due` (scheduling ints only). No collection writes. No export.
+- Gate: `out/beat4-report-polish.md`. `human_version` 0.4.0-beat4.
+
 - Beat 3: “Open in Grok.com” on the Grok Tutor report dock. `sanitizer.build_prompt` from cluster labels + n/dueish/ease/lapses/ivl only; refuses HTML-ish strings. Prefill URL is documented `https://grok.com/?q=` (not `?prompt=`). Tries existing QWebEngine Grok pane, then external URL, then clipboard. Report stays local. No collection writes.
 - Gate: `out/beat3-open-grok.md`. `human_version` 0.3.0-beat3.
 

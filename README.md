@@ -22,9 +22,11 @@ Spike 1: toggleable QWebEngineView pane loading https://grok.com. Not the analys
 
 Spike 3: read-only `aggregator/` matches Anki Browser queries on an allowlisted sample. Bot AnkiConnect plumbing verified. Desktop Browser sample deferred (DESKTOP offline). See `out/spike3-aggregator.md`.
 
-Beat 2: add-on report dock (native Qt, not grok.com) shows strengths / weaknesses / sample counts from allowlisted `mw.col` queries. Spike 1 Grok pane is a separate Tools toggle. See `out/beat2-report.md`.
+Beat 2: add-on report dock (native Qt, not grok.com) from allowlisted `mw.col` queries. Spike 1 Grok pane is a separate Tools toggle. See `out/beat2-report.md`. Beat 4 quieted the dock.
 
 Beat 3: **Open in Grok.com** on that dock builds a sanitized prompt (labels + rates only) and loads `https://grok.com/?q=` into the existing Grok pane when WebEngine works; otherwise external URL or clipboard. See `out/beat3-open-grok.md`.
+
+Beat 4: report polish. Strengths / Weaknesses lines are label + human scheduling stats + tier. Composite score uses ease, lapses, interval, due load, overdue fraction, reps. Sample counts stay hidden unless `GROK_ANKI_SHOW_SAMPLES=1`. See `out/beat4-report-polish.md`.
 
 ## Layout
 
@@ -43,6 +45,7 @@ out/spike1-qwebengine.md
 out/spike3-aggregator.md
 out/beat2-report.md
 out/beat3-open-grok.md
+out/beat4-report-polish.md
 TRACKER.md              live status + board URLs
 ```
 
@@ -95,11 +98,11 @@ python3 -m venv .venv
 
 Same symlink as Spike 1. Restart Anki.
 
-- **Tools → Grok Tutor report** — native dock: Strengths / Weaknesses / Sample counts. Refresh button. Scheduling stats only (queue, ease, lapses, interval), cap 200 cards per allowlisted query.
+- **Tools → Grok Tutor report** — native dock: Strengths / Weaknesses (+ tier/stats). Refresh + Open in Grok.com. Sampling caps at 200 internally; Sample counts hidden unless `GROK_ANKI_SHOW_SAMPLES=1`.
 - **Tools → Grok pane** — still grok.com; independent. Report works if WebEngine fails.
 - Reviewer: thin **Grok card** strip with deck, tag names, ease, interval, lapses (no field text).
 
-Bot smoke expect: Sample counts includes `deck:GrokTutor::_smoke` and `tag:grok-smoke` at count=2.
+Bot smoke expect (new cards): Strengths/Weaknesses show `(no review signal yet)`. With `GROK_ANKI_SHOW_SAMPLES=1`, plumbing lists GrokTutor smoke queries at count=2.
 
 ```sh
 .venv/bin/python -m pytest tests -q
@@ -117,6 +120,16 @@ GROK_ANKI_BEAT3_AUTO=1 GROK_ANKI_BEAT3_DUMP=out/beat3-prompt.txt anki -b "$ANKI_
 ```
 
 Gate: `out/beat3-open-grok.md`. Bot prove this host: `PATH_EMBED`.
+
+## Beat 4 — report polish
+
+Same dock. Strengths / Weaknesses show `label  ease  lapses  ivl  due  [reps]  [overdue]  tier`. No `query=`, no `n=sampled/count`, no Sample counts section (set `GROK_ANKI_SHOW_SAMPLES=1` to dump plumbing). Sampling still caps at 200 internally.
+
+```sh
+GROK_ANKI_BEAT4_AUTO=1 GROK_ANKI_BEAT2_DUMP=out/beat4-dump.txt anki -b "$ANKI_BASE"
+```
+
+Gate: `out/beat4-report-polish.md`.
 
 ## Rules
 

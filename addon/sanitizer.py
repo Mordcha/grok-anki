@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 
-from .local_agg import Cluster, Report, has_review_signal
+from .local_agg import Cluster, Report, cluster_tier, has_review_signal, weakness_score
 
 INSTRUCTION = (
     "Analyze these Anki cluster aggregates (labels and scheduling rates only). "
@@ -52,7 +52,9 @@ def _fmt_cluster(cluster: Cluster) -> str:
     return (
         f"{cluster.label}  n={cluster.count}  dueish={cluster.dueish}  "
         f"ease={cluster.mean_ease:.1f}  lapses={cluster.mean_lapses:.2f}  "
-        f"ivl={cluster.mean_interval:.1f}"
+        f"ivl={cluster.mean_interval:.1f}  reps={cluster.mean_reps:.1f}  "
+        f"due_load={cluster.due_load:.2f}  overdue={cluster.overdue_frac:.2f}  "
+        f"score={weakness_score(cluster):.2f}  tier={cluster_tier(cluster)}"
     )
 
 
@@ -73,8 +75,9 @@ def build_prompt(report: Report) -> str:
     """Return a grok.com prompt from Report/Cluster aggregates only.
 
     Fields used: label, count (n), dueish, mean_ease, mean_lapses,
-    mean_interval, strengths/weaknesses names. Raises UnsafePromptError
-    if any string looks like HTML.
+    mean_interval, mean_reps, due_load, overdue_frac, score, tier,
+    strengths/weaknesses names. Raises UnsafePromptError if any string
+    looks like HTML. Never query= or field text.
     """
     _refuse_html(INSTRUCTION, "instruction")
     clusters = _usable(report.clusters)
