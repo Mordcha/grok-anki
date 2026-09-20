@@ -1489,6 +1489,14 @@ def setup() -> None:
     add_tutor_action(deck_action, MENU_THIS_DECK)
 
     _consume_beat13_auto_file()
+    try:
+        _mk = os.environ.get("GROK_ANKI_BEAT13_DUMP")
+        if _mk and os.environ.get("GROK_ANKI_BEAT13_AUTO") == "1":
+            from pathlib import Path as _P
+            _P(_mk).parent.mkdir(parents=True, exist_ok=True)
+            _P(str(_mk) + ".setup.txt").write_text("setup auto13=1\n", encoding="utf-8")
+    except Exception:
+        pass
     auto_report = os.environ.get("GROK_ANKI_BEAT2_AUTO") == "1"
     auto_grok = os.environ.get("GROK_ANKI_BEAT3_AUTO") == "1"
     auto_beat4 = os.environ.get("GROK_ANKI_BEAT4_AUTO") == "1"
@@ -1600,3 +1608,9 @@ def setup() -> None:
                 QTimer.singleShot(400, _auto_export)
 
         gui_hooks.main_window_did_init.append(_auto_open)
+        # Anki 26 may finish main_window_did_init before addons; run once if already up.
+        try:
+            if getattr(mw, "col", None) is not None:
+                QTimer.singleShot(500, _auto_open)
+        except Exception:
+            pass
