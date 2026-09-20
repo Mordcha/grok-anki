@@ -15,6 +15,7 @@ from addon.chrome import (
     BTN_PUT_BACK,
     BTN_REFRESH,
     BTN_THIS_DECK,
+    CHECKABLE_MENU_ACTIONS,
     DOCK_MIN_WIDTH,
     DOCK_TITLE,
     FORBIDDEN_TOOLS_TOP_LEVEL,
@@ -26,8 +27,10 @@ from addon.chrome import (
     MENU_GROK_PANE,
     MENU_LESSON,
     MENU_REPORT,
+    MENU_SEPARATOR,
     MENU_THIS_DECK,
     MODE_BUTTON_QSS,
+    NONTOGGLE_MENU_ACTIONS,
     PRIMARY_BUTTONS,
     REPORT_BUTTONS,
     SECONDARY_BUTTONS,
@@ -55,7 +58,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def test_version_beat13():
-    assert HUMAN_VERSION == "0.14.0-beat13"
+    assert HUMAN_VERSION == "0.14.1-beat13b"
     data = json.loads((ROOT / "addon/manifest.json").read_text(encoding="utf-8"))
     assert data["human_version"] == HUMAN_VERSION
     assert DOCK_TITLE == "Report"
@@ -139,13 +142,14 @@ def test_tools_submenu_structure():
     assert spec["parent"] == "menubar"
     assert spec["submenu"] == "Grok Tutor"
     assert spec["items"] == [
-        "Collection",
-        "Export",
-        "Lesson",
         "Report",
         "Grok pane",
         "Dock left",
         "Dock right",
+        "---",
+        "Collection",
+        "Export",
+        "Lesson",
         "This deck",
     ]
     from addon.chrome import TOOLS_MENU_MNEMONIC
@@ -153,16 +157,30 @@ def test_tools_submenu_structure():
     assert TOOLS_MENU == "Grok Tutor"
     assert TOOLS_MENU_MNEMONIC == "&Grok Tutor"
     assert TOOLS_MENU_MNEMONIC.startswith("&G")
-    assert TOOLS_MENU_ACTIONS == (
-        MENU_COLLECTION,
-        MENU_EXPORT,
-        MENU_LESSON,
+    assert CHECKABLE_MENU_ACTIONS == (
         MENU_REPORT,
         MENU_GROK_PANE,
         MENU_DOCK_LEFT,
         MENU_DOCK_RIGHT,
+    )
+    assert NONTOGGLE_MENU_ACTIONS == (
+        MENU_COLLECTION,
+        MENU_EXPORT,
+        MENU_LESSON,
         MENU_THIS_DECK,
     )
+    assert TOOLS_MENU_ACTIONS == (
+        MENU_REPORT,
+        MENU_GROK_PANE,
+        MENU_DOCK_LEFT,
+        MENU_DOCK_RIGHT,
+        MENU_SEPARATOR,
+        MENU_COLLECTION,
+        MENU_EXPORT,
+        MENU_LESSON,
+        MENU_THIS_DECK,
+    )
+    assert list(NONTOGGLE_MENU_ACTIONS) == sorted(NONTOGGLE_MENU_ACTIONS)
     assert "Grok Tutor report" not in TOOLS_MENU_ACTIONS
     assert "Grok Tutor: this deck" not in TOOLS_MENU_ACTIONS
     assert FORBIDDEN_TOOLS_TOP_LEVEL == (
@@ -173,22 +191,35 @@ def test_tools_submenu_structure():
 
 
 def test_tools_submenu_insert_order():
-    assert ordered_insert_index([], MENU_COLLECTION) == 0
-    assert ordered_insert_index([MENU_DOCK_LEFT], MENU_COLLECTION) == 0
-    assert ordered_insert_index([MENU_COLLECTION], MENU_EXPORT) == 1
-    assert ordered_insert_index([MENU_COLLECTION, MENU_EXPORT], MENU_LESSON) == 2
+    assert ordered_insert_index([], MENU_REPORT) == 0
+    assert ordered_insert_index([MENU_COLLECTION], MENU_REPORT) == 0
+    assert ordered_insert_index([MENU_REPORT], MENU_GROK_PANE) == 1
     assert ordered_insert_index(
-        [MENU_COLLECTION, MENU_EXPORT, MENU_LESSON, MENU_REPORT], MENU_GROK_PANE
+        [MENU_REPORT, MENU_GROK_PANE, MENU_DOCK_LEFT], MENU_DOCK_RIGHT
+    ) == 3
+    assert ordered_insert_index(
+        [MENU_REPORT, MENU_GROK_PANE, MENU_DOCK_LEFT, MENU_DOCK_RIGHT],
+        MENU_COLLECTION,
     ) == 4
     assert ordered_insert_index(
         [
-            MENU_COLLECTION,
-            MENU_EXPORT,
-            MENU_LESSON,
             MENU_REPORT,
             MENU_GROK_PANE,
             MENU_DOCK_LEFT,
             MENU_DOCK_RIGHT,
+            MENU_COLLECTION,
+        ],
+        MENU_EXPORT,
+    ) == 5
+    assert ordered_insert_index(
+        [
+            MENU_REPORT,
+            MENU_GROK_PANE,
+            MENU_DOCK_LEFT,
+            MENU_DOCK_RIGHT,
+            MENU_COLLECTION,
+            MENU_EXPORT,
+            MENU_LESSON,
         ],
         MENU_THIS_DECK,
     ) == 7
@@ -294,6 +325,25 @@ def test_report_panel_toolbar_order_and_grok_label():
     assert "last_export_dir" in src
     assert "nav_history" in src
     assert "grok-anki:jump" in (ROOT / "addon/report_html.py").read_text(encoding="utf-8")
+    panel_src = (ROOT / "addon/report_panel.py").read_text(encoding="utf-8")
+    assert "onOverview" in panel_src
+    assert 'moveToState("overview")' in panel_src
+    assert 'moveToState("deckBrowser")' in panel_src
+    assert "jump_to_tag" in panel_src
+    assert "search_for" in panel_src
+    assert "tag_browser_search" in panel_src
+    html_src = (ROOT / "addon/report_html.py").read_text(encoding="utf-8")
+    assert "grok-anki:tag?tag=" in html_src
+    assert "grok-tag-jump" in html_src
+    assert "generateLabels" in html_src
+    assert "toLocaleString" in html_src
+    css = (ROOT / "addon/web/report.css").read_text(encoding="utf-8")
+    assert ".grok-tag-jump" in css
+    assert "#c9a227" in css
+    assert "#5c9ce6" in css
+    menu_src = (ROOT / "addon/tutor_menu.py").read_text(encoding="utf-8")
+    assert "_ensure_toggle_separator" in menu_src
+    assert "NONTOGGLE_MENU_ACTIONS" in menu_src
     assert "tabifyDockWidget" in (ROOT / "addon/dock_chrome.py").read_text(encoding="utf-8")
     assert "?mode=auto" in (ROOT / "addon/open_grok.py").read_text(encoding="utf-8")
     assert "GROK_ANKI_BEAT11_AUTO" in src

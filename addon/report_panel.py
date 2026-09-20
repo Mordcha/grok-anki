@@ -99,6 +99,7 @@ from .report_html import (
     CHART_RENDERER,
     format_report_html,
     html_without_vendored_js,
+    tag_browser_search,
 )
 from .sanitizer import build_prompt
 from .web_profile import grok_web_storage_path, report_web_storage_path
@@ -204,7 +205,7 @@ if QWebEnginePage is not None:
                 return True
             if scheme == "grok-anki":
                 try:
-                    _handle_jump_url(q)
+                    _handle_report_nav_url(q)
                 except Exception:
                     pass
                 return False
@@ -714,6 +715,8 @@ def _set_mode(mode: str) -> None:
     except Exception:
         pass
     refresh()
+    if mode == MODE_COLLECTION:
+        _open_deck_browser()
 
 
 def _set_mode_visible(mode: str) -> None:
@@ -750,8 +753,49 @@ def _id_for_deck_name(col, name: str):
     return None
 
 
+def _open_deck_overview() -> None:
+    """Open the selected deck's overview in Anki's main window.
+
+    Anki 26.x API: `mw.onOverview()` is `moveToState("overview")`, which
+    runs `_overviewState` → `_selectedDeck()` then `overview.show()`.
+    `decks.select(did)` must run first so overview is that deck. Falls
+    back to `mw.moveToState("overview")` if `onOverview` is missing.
+    Not a note/field write.
+    """
+    try:
+        fn = getattr(mw, "onOverview", None)
+        if callable(fn):
+            fn()
+            return
+    except Exception:
+        pass
+    try:
+        mw.moveToState("overview")
+    except Exception:
+        pass
+
+
+def _open_deck_browser() -> None:
+    """Show Anki's decks list. Anki 26.x has no `onDeckBrowser`.
+
+    API: `mw.moveToState("deckBrowser")` → `_deckBrowserState` →
+    `deckBrowser.show()`. Optional `onDeckBrowser` if a future Anki adds it.
+    """
+    try:
+        fn = getattr(mw, "onDeckBrowser", None)
+        if callable(fn):
+            fn()
+            return
+    except Exception:
+        pass
+    try:
+        mw.moveToState("deckBrowser")
+    except Exception:
+        pass
+
+
 def jump_to_deck(name: str, *, push: bool = True) -> None:
-    """Select that deck (Anki curDeck write) and run This deck. Not a note write."""
+    """Select that deck (curDeck), open overview, refresh This deck. Not a note write."""
     text = (name or "").strip()
     if not text:
         return
@@ -763,6 +807,7 @@ def jump_to_deck(name: str, *, push: bool = True) -> None:
                 col.decks.select(did)
             except Exception:
                 pass
+            _open_deck_overview()
             try:
                 if getattr(mw, "state", "") == "deckBrowser":
                     mw.deckBrowser.refresh()
@@ -772,6 +817,59 @@ def jump_to_deck(name: str, *, push: bool = True) -> None:
         HISTORY.push(text)
         sync_nav_buttons()
     _open_this_deck(push=False)
+
+
+def jump_to_tag(tag: str) -> None:
+    """Open Anki Browser with search tag:\"ExactTag\" only. No report-scope change."""
+    text = (tag or "").strip()
+    if not text:
+        return
+    query = tag_browser_search(text)
+    col = getattr(mw, "col", None)
+    if col is not None:
+        try:
+            from anki.collection import SearchNode
+
+            built = col.build_search_string(SearchNode(tag=text))
+            if built:
+                query = built
+        except Exception:
+            pass
+
+    def _open_browser() -> None:
+        browser = None
+        try:
+            import aqt as _aqt
+
+            opener = getattr(getattr(_aqt, "dialogs", None), "open", None)
+            if callable(opener):
+                browser = opener("Browser", mw)
+        except Exception:
+            browser = None
+        if browser is None:
+            try:
+                on_browse = getattr(mw, "onBrowse", None)
+                if callable(on_browse):
+                    on_browse()
+                import aqt as _aqt
+
+                opener = getattr(getattr(_aqt, "dialogs", None), "open", None)
+                if callable(opener):
+                    browser = opener("Browser", mw)
+            except Exception:
+                return
+        try:
+            search_for = getattr(browser, "search_for", None)
+            if callable(search_for):
+                search_for(query)
+                return
+            search_terms = getattr(browser, "search_for_terms", None)
+            if callable(search_terms):
+                search_terms(query)
+        except Exception:
+            pass
+
+    QTimer.singleShot(0, _open_browser)
 
 
 def nav_back() -> None:
@@ -788,7 +886,8 @@ def nav_forward() -> None:
         jump_to_deck(name, push=False)
 
 
-def _handle_jump_url(url) -> None:
+def _handle_report_nav_url(url) -> None:
+    """Intercept grok-anki:jump?deck=… and grok-anki:tag?tag=…."""
     from urllib.parse import parse_qs, unquote, urlparse
 
     raw = ""
@@ -796,15 +895,17 @@ def _handle_jump_url(url) -> None:
         raw = url.toString() if hasattr(url, "toString") else str(url)
     except Exception:
         raw = str(url)
-    blob = " ".join(
-        [
-            raw,
-            getattr(url, "host", lambda: "")() if callable(getattr(url, "host", None)) else "",
-            getattr(url, "path", lambda: "")() if callable(getattr(url, "path", None)) else "",
-        ]
-    ).lower()
-    if "jump" not in blob:
-        return
+    host = ""
+    path = ""
+    try:
+        host = url.host() if callable(getattr(url, "host", None)) else ""
+    except Exception:
+        host = ""
+    try:
+        path = url.path() if callable(getattr(url, "path", None)) else ""
+    except Exception:
+        path = ""
+    blob = " ".join([raw, str(host or ""), str(path or "")]).lower()
     query = ""
     try:
         query = url.query() if hasattr(url, "query") else ""
@@ -812,19 +913,36 @@ def _handle_jump_url(url) -> None:
         query = ""
     parsed = urlparse(raw)
     qs = parse_qs(query or parsed.query or "")
-    deck = ""
-    if "deck" in qs and qs["deck"]:
-        deck = unquote(qs["deck"][0] or "")
-    if not deck:
+    kind = (parsed.path or parsed.netloc or str(path or "") or str(host or "")).lstrip("/").lower()
+    if not kind:
+        if "jump" in blob:
+            kind = "jump"
+        elif "tag" in blob:
+            kind = "tag"
+
+    def _qs_get(key: str) -> str:
+        if key in qs and qs[key]:
+            return unquote(qs[key][0] or "")
         try:
             for k, v in url.queryItems():
-                if k == "deck":
-                    deck = unquote(v or "")
-                    break
+                if str(k) == key:
+                    return unquote(v or "")
         except Exception:
             pass
-    if deck:
-        QTimer.singleShot(0, lambda d=deck: jump_to_deck(d))
+        return ""
+
+    if kind.startswith("jump") or (kind != "tag" and "jump" in blob):
+        deck = _qs_get("deck")
+        if deck:
+            QTimer.singleShot(0, lambda d=deck: jump_to_deck(d))
+        return
+    if kind.startswith("tag") or "tag" in blob:
+        tag = _qs_get("tag")
+        if tag:
+            QTimer.singleShot(0, lambda t=tag: jump_to_tag(t))
+
+
+_handle_jump_url = _handle_report_nav_url
 
 
 def _dump_chart_pngs() -> None:

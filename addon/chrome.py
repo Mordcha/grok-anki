@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-HUMAN_VERSION = "0.14.0-beat13"
+HUMAN_VERSION = "0.14.1-beat13b"
 
 # Narrow enough that the user can drag the dock to ≤ ~25% of the main window.
 # Beat 8 was 200; owner rejected that as still too wide. Inner widgets must
@@ -85,19 +85,26 @@ MENU_GROK_PANE = "Grok pane"
 MENU_THIS_DECK = "This deck"
 MENU_DOCK_LEFT = "Dock left"
 MENU_DOCK_RIGHT = "Dock right"
+MENU_SEPARATOR = "---"
 
 # Top-level Anki menubar (after Help, AnKing pattern). Not under Tools.
-# Alpha among Collection / Export / Lesson / Report, then Grok pane / Dock L/R,
-# divider, This deck last.
-TOOLS_MENU_ACTIONS: tuple[str, ...] = (
-    MENU_COLLECTION,
-    MENU_EXPORT,
-    MENU_LESSON,
+# Checkable toggles first, horizontal divider, then alpha non-toggles.
+CHECKABLE_MENU_ACTIONS: tuple[str, ...] = (
     MENU_REPORT,
     MENU_GROK_PANE,
     MENU_DOCK_LEFT,
     MENU_DOCK_RIGHT,
+)
+NONTOGGLE_MENU_ACTIONS: tuple[str, ...] = (
+    MENU_COLLECTION,
+    MENU_EXPORT,
+    MENU_LESSON,
     MENU_THIS_DECK,
+)
+TOOLS_MENU_ACTIONS: tuple[str, ...] = (
+    *CHECKABLE_MENU_ACTIONS,
+    MENU_SEPARATOR,
+    *NONTOGGLE_MENU_ACTIONS,
 )
 
 FORBIDDEN_TOOLS_TOP_LEVEL: tuple[str, ...] = (
@@ -192,9 +199,13 @@ def tools_menu_spec() -> dict[str, object]:
 
 def ordered_insert_index(existing_names: list[str], new_name: str) -> int:
     """Where to insert `new_name` so TOOLS_MENU_ACTIONS order is kept."""
-    order = {n: i for i, n in enumerate(TOOLS_MENU_ACTIONS)}
+    order = {
+        n: i for i, n in enumerate(TOOLS_MENU_ACTIONS) if n != MENU_SEPARATOR
+    }
     target = order.get(new_name, len(TOOLS_MENU_ACTIONS))
     for i, name in enumerate(existing_names):
+        if name == MENU_SEPARATOR:
+            continue
         if order.get(name, 99) > target:
             return i
     return len(existing_names)

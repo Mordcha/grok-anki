@@ -1,4 +1,8 @@
-"""Top-level Grok Tutor menubar menu (after Help). Report / Grok pane / This deck / Dock side."""
+"""Top-level Grok Tutor menubar menu (after Help).
+
+Checkable toggles first (Report, Grok pane, Dock left/right), divider, then
+alpha non-toggles (Collection, Export, Lesson, This deck).
+"""
 
 from __future__ import annotations
 
@@ -9,6 +13,7 @@ from .chrome import (
     MENU_DOCK_LEFT,
     MENU_DOCK_RIGHT,
     MENU_THIS_DECK,
+    NONTOGGLE_MENU_ACTIONS,
     TIP_DOCK_LEFT,
     TIP_DOCK_RIGHT,
     TOOLS_MENU,
@@ -21,7 +26,7 @@ from .prefs import SIDE_LEFT, SIDE_RIGHT
 _menu: QMenu | None = None
 _actions: dict[str, QAction] = {}
 _did_setup = False
-_this_deck_separator = False
+_toggle_separator = False
 
 
 def _insert_after_help(menubar, menu: QMenu) -> None:
@@ -117,23 +122,28 @@ def menu_dump_lines() -> list[str]:
     return lines
 
 
-def _ensure_this_deck_separator(menu: QMenu) -> None:
-    """Horizontal divider above This deck (item 14)."""
-    global _this_deck_separator
+def _ensure_toggle_separator(menu: QMenu) -> None:
+    """Horizontal divider after checkable toggles, before alpha non-toggles."""
+    global _toggle_separator
     acts = list(menu.actions())
-    this = None
+    nontoggle = set(NONTOGGLE_MENU_ACTIONS)
+    first_nontoggle = None
     for act in acts:
-        if (act.objectName() or "") == f"grok_anki_menu_{MENU_THIS_DECK}":
-            this = act
+        if act.isSeparator():
+            continue
+        on = act.objectName() or ""
+        name = on[len("grok_anki_menu_") :] if on.startswith("grok_anki_menu_") else act.text()
+        if name in nontoggle or name == MENU_THIS_DECK:
+            first_nontoggle = act
             break
-    if this is None:
+    if first_nontoggle is None:
         return
-    idx = acts.index(this)
+    idx = acts.index(first_nontoggle)
     if idx > 0 and acts[idx - 1].isSeparator():
-        _this_deck_separator = True
+        _toggle_separator = True
         return
-    menu.insertSeparator(this)
-    _this_deck_separator = True
+    menu.insertSeparator(first_nontoggle)
+    _toggle_separator = True
 
 
 def add_tutor_action(action: QAction, name: str) -> None:
@@ -166,8 +176,8 @@ def add_tutor_action(action: QAction, name: str) -> None:
     else:
         menu.addAction(action)
     _actions[name] = action
-    if name == MENU_THIS_DECK:
-        _ensure_this_deck_separator(menu)
+    if name != MENU_SEPARATOR:
+        _ensure_toggle_separator(menu)
 
 
 def sync_side_actions(side: str | None = None) -> None:

@@ -103,6 +103,11 @@ def test_collection_html_says_collection_not_library():
     assert "query=" not in html
     assert "flds" not in html
     assert collection_cap_header() in html
+    assert "<h2>Tags</h2>" in html
+    assert "D = difficulty, S = stability" in html
+    assert "grok-anki:tag?tag=" in html
+    assert "grok-tag-jump" in html
+    assert "grok-anki:jump?deck=" not in html
     plain = format_report(report)
     assert collection_cap_header() in plain
     assert "hardest first" in plain

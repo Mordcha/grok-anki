@@ -106,3 +106,8 @@ out/*
 !out/beat13-desktop-prove.bat
 !out/beat13-export/
 !out/beat13-export/**
+
+!out/beat13b-owner-lock.md
+!out/beat13b-fix.md
+!out/beat13b-dock-proof.png
+!out/beat13b-dump.txt

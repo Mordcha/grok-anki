@@ -41,7 +41,13 @@ p.grok-refresh {
   font-size: 11px;
   margin: 0 0 12px;
 }
+p.grok-ds-key {
+  color: var(--fg-subtle);
+  font-size: 12px;
+  margin: 0 0 8px;
+}
 h3 { font-size: 13px; margin: 12px 0 6px; }
+.grok-pie-legend { margin: 4px auto 10px; }
 p, td, li, summary { font-size: 13px; }
 .grok-chart-block { margin: 0 0 12px; }
 .grok-chart-card { margin: 0 auto 12px; }
@@ -112,6 +118,13 @@ canvas { display: block; max-width: 100%; }
   flex-shrink: 0;
 }
 .grok-jump {
+  color: #5c9ce6;
+  text-decoration: none;
+  flex-shrink: 0;
+  font-size: 13px;
+}
+.grok-tag-jump {
+  color: #c9a227;
   text-decoration: none;
   flex-shrink: 0;
   font-size: 13px;
@@ -133,5 +146,6 @@ canvas { display: block; max-width: 100%; }
   .grok-pie-wrap { width: 220px; height: 220px; max-width: 220px; }
   .grok-hist-wrap { max-width: 480px; height: 200px; }
   .grok-chart-card-hist { max-width: 480px; }
+  .grok-pie-legend { display: table; }
   ::-webkit-scrollbar { display: none; }
 }

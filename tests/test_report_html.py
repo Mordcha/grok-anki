@@ -3,8 +3,11 @@ from __future__ import annotations
 import re
 
 from addon.local_agg import (
+    BREAKDOWN_DECK,
+    BREAKDOWN_SCHEMA,
     BREAKDOWN_SUBDECK,
     COLLECTION_CARD_CAP,
+    MODE_COLLECTION,
     MODE_DECK,
     CardRow,
     Cluster,
@@ -29,13 +32,16 @@ from addon.report_html import (
     due_soon_heading,
     due_soon_top,
     format_lesson_html,
+    format_pie_legend_label,
     format_report_html,
     html_looks_like_field_leak,
     html_without_vendored_js,
     is_near_white,
     palette_is_dark,
     stacked_bar_svg,
+    tag_browser_search,
     tier_mix_counts,
+    tree_heading,
     vbar_svg,
 )
 from addon.graphs import (
@@ -178,9 +184,13 @@ def test_html_charts_tier_mix_and_due_load():
     assert "TOP200" in html
     assert "Med<wbr>::TOP200" in html or "Med::TOP200" in html
     # Card mix CSS/SVG stacked bar is not the Ship pie.
-    pie_block = html.split("Card counts", 1)[1].split("<h3>", 1)[0]
+    pie_block = html.split("Card counts", 1)[1].split("<h2>", 1)[0]
     assert "<canvas" in pie_block
     assert 'data-chart="pie"' in pie_block
+    assert "<h2>Card counts</h2>" in html
+    assert "<h2>Tier mix</h2>" in html
+    assert "<h3>Card counts</h3>" not in html
+    assert "<h3>Tier mix</h3>" not in html
 
 
 def test_html_future_due_is_chartjs_canvas():
@@ -191,9 +201,10 @@ def test_html_future_due_is_chartjs_canvas():
     )
     c = Cluster(**{**c.__dict__, "due_overdue": 2, "due_today": 3, "due_week": 1})
     html = format_report_html(Report(clusters=[c], strengths=[c], weaknesses=[]), dark=True)
-    assert "<h3>Future due</h3>" in html
+    assert "<h2>Future due</h2>" in html
+    assert "<h3>Future due</h3>" not in html
     assert 'id="grok-chart-future"' in html
-    future = html.split("<h3>Future due</h3>", 1)[1].split("<h3>", 1)[0]
+    future = html.split("<h2>Future due</h2>", 1)[1].split("<h2>", 1)[0]
     assert "<canvas" in future
     assert "<svg" not in future
     assert 'data-chart="future"' in future
@@ -315,7 +326,8 @@ def test_html_subdeck_details_sections():
     assert "Library sample" not in html
     assert "query=" not in html
     assert not html_looks_like_field_leak(html)
-    assert "<h2>Subdecks</h2>" not in html
+    assert "<h2>Subdecks</h2>" in html
+    assert "D = difficulty, S = stability" in html
     assert "<h2>Strengths</h2>" not in html
     assert "<h2>Weaknesses</h2>" not in html
     assert "(listed under Subdecks)" not in html
@@ -391,7 +403,8 @@ def test_html_leaf_deck_header_takoboto():
     # full tree is tooltip-only, not the visible This-deck text dump as the sole label
     assert html.count(scope) >= 1
     # Single subdeck that restates the parent leaf is collapsed.
-    assert "<h2>Subdecks</h2>" not in html
+    assert "<h2>Subdecks</h2>" in html
+    assert "D = difficulty, S = stability" in html
 
 
 def test_html_lesson_section_after_press():
@@ -510,6 +523,12 @@ def test_html_chartjs_canvases_from_mock_graphs():
     assert "<canvas" in body
     # CSS stacked Card mix is gone.
     assert "<h3>Card mix</h3>" not in html
+    assert "<h2>Card counts</h2>" in html
+    assert "<h2>Card stability</h2>" in html
+    assert "<h2>Card retrievability</h2>" in html
+    assert "<h2>Card difficulty</h2>" in html
+    assert "generateLabels" in html
+    assert "toLocaleString" in html
 
 
 def test_fallback_payload_from_report_bins():
@@ -584,6 +603,86 @@ def test_payload_from_mock_backend_proto():
     assert 'data-chart="retrievability"' in html
     assert 'data-chart="difficulty"' in html
     assert 'data-chart="stability"' in html
+
+
+def test_pie_legend_counts_with_thousands_commas():
+    assert format_pie_legend_label("Mature", 1250) == "Mature (1,250)"
+    assert format_pie_legend_label("New", 4) == "New (4)"
+    payload = GraphPayload(
+        source=SOURCE_BACKEND,
+        fsrs=False,
+        pie=(("New", 4, "#6baed6"), ("Mature", 1250, "#31a354")),
+        stability=(),
+        retrievability=(),
+        difficulty=(),
+    )
+    html = format_report_html(_pair_report(), graphs=payload, dark=True)
+    assert "Mature (1,250)" in html
+    assert "New (4)" in html
+    assert "grok-pie-legend" in html
+    assert "generateLabels" in html
+    assert "toLocaleString" in html
+    assert "en-US" in html
+
+
+def test_tag_browser_search_escapes():
+    assert tag_browser_search("Med::TOP200") == 'tag:"Med::TOP200"'
+    assert tag_browser_search('weird "quote"') == r'tag:"weird \"quote\""'
+    assert tag_browser_search("a\\b") == r'tag:"a\\b"'
+
+
+def test_tree_headers_and_ds_spacing():
+    weak = cluster_from_rows(
+        "tag:Med::Endeavor::Cardiovascular",
+        5,
+        [_row(factor=1800, lapses=4, ivl=3, reps=6, tags="Med::Endeavor::Cardiovascular")] * 5,
+    )
+    weak = Cluster(
+        **{
+            **weak.__dict__,
+            "mean_difficulty": 9.4,
+            "mean_stability": 0.1,
+        }
+    )
+    report = Report(
+        clusters=[weak],
+        strengths=[],
+        weaknesses=[weak],
+        mode=MODE_COLLECTION,
+        breakdown=BREAKDOWN_SCHEMA,
+    )
+    assert tree_heading(report) == "Tags"
+    html = format_report_html(report)
+    assert "<h2>Tags</h2>" in html
+    assert "D = difficulty, S = stability" in html
+    assert "D 9.4  S 0.1d" in html
+    assert "D9.4S0.1d" not in html
+    assert "grok-anki:tag?tag=" in html
+    assert "grok-tag-jump" in html
+    assert "grok-anki:jump?deck=" not in html
+
+    deck = Report(
+        clusters=[weak],
+        strengths=[],
+        weaknesses=[weak],
+        mode=MODE_DECK,
+        scope="PA",
+        breakdown=BREAKDOWN_DECK,
+    )
+    assert tree_heading(deck) == "Decks"
+    deck_html = format_report_html(deck)
+    assert "<h2>Decks</h2>" in deck_html
+    assert "D = difficulty, S = stability" in deck_html
+
+    sub = Report(
+        clusters=[weak],
+        strengths=[],
+        weaknesses=[weak],
+        mode=MODE_DECK,
+        scope="PA",
+        breakdown=BREAKDOWN_SUBDECK,
+    )
+    assert tree_heading(sub) == "Subdecks"
 
 
 def test_rebin_percent_and_days():

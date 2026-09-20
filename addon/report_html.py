@@ -411,6 +411,33 @@ def _esc(text: str) -> str:
     return html.escape(text or "", quote=True)
 
 
+def _fmt_count(n: int) -> str:
+    """Thousands commas: 1250 → 1,250. Locale-independent."""
+    return f"{int(n):,}"
+
+
+def format_pie_legend_label(name: str, n: int) -> str:
+    """Pie legend text: Mature (1,250)."""
+    return f"{name} ({_fmt_count(n)})"
+
+
+def tag_browser_search(tag: str) -> str:
+    """Anki Browser search for one exact tag: tag:\"ExactTag\"."""
+    t = (tag or "").strip()
+    escaped = t.replace("\\", "\\\\").replace('"', '\\"')
+    return f'tag:"{escaped}"'
+
+
+def tree_heading(report: Report) -> str:
+    """H2 over the expandable tree: Subdecks / Tags / Decks."""
+    noun = grouping_noun(report)
+    if noun == "subdecks":
+        return "Subdecks"
+    if noun == "tags":
+        return "Tags"
+    return "Decks"
+
+
 def _esc_wrap(text: str) -> str:
     """Escape. Break long Med:: paths only at `::` via <wbr>."""
     return _path_inner(text)
@@ -651,6 +678,29 @@ def _legend_html(
     )
 
 
+def _pie_count_legend(items: Sequence[tuple[str, int, str]]) -> str:
+    """HTML pie legend with counts — PDF printToPdf must show Mature (1,250)."""
+    if not items:
+        return ""
+    cells: list[str] = []
+    for lab, n, color in items:
+        fill = DARK_BARS.fill if is_near_white(color) else color
+        cells.append(
+            "<tr>"
+            f'<td bgcolor="{fill}" width="12" style="white-space:nowrap;">'
+            f"&nbsp;&nbsp;</td>"
+            f'<td style="white-space:nowrap; padding-left:4px;">'
+            f"{_esc(format_pie_legend_label(lab, int(n)))}</td>"
+            "</tr>"
+        )
+    return (
+        '<table class="grok-legend grok-pie-legend" cellspacing="2" '
+        'cellpadding="2" width="100%">'
+        + "".join(cells)
+        + "</table>"
+    )
+
+
 def _mix_chart(
     items: Sequence[tuple[str, int, str]],
     *,
@@ -845,11 +895,30 @@ def _jump_anchor(deck_name: str) -> str:
     )
 
 
+def _tag_anchor(tag: str) -> str:
+    href = f"grok-anki:tag?tag={quote(tag or '', safe='')}"
+    return (
+        f'<a class="grok-tag-jump" href="{_esc(href)}" title="Browse tag" '
+        'onclick="event.stopPropagation()">↗️</a>'
+    )
+
+
+def _ds_collapsed_text(cluster: Cluster) -> str:
+    """Collapsed-row D/S with spaces: `D 9.4  S 0.1d` (not D9.4S0.1d)."""
+    bits: list[str] = []
+    if cluster.mean_difficulty > 0:
+        bits.append(f"D {cluster.mean_difficulty:.1f}")
+    if cluster.mean_stability > 0:
+        bits.append(f"S {cluster.mean_stability:.1f}d")
+    return "  ".join(bits)
+
+
 def _summary_row(
     cluster: Cluster,
     *,
     shown: str | None = None,
     jump: bool = False,
+    tag_jump: bool = False,
 ) -> str:
     name = _label_html(cluster.label, shown=shown)
     bits = [f'<span class="grok-summary-name">{name}</span>']
@@ -857,11 +926,12 @@ def _summary_row(
         bits.append(_tier_badge("error"))
     else:
         bits.append(_tier_badge(cluster_tier(cluster)))
-        if cluster.mean_difficulty > 0:
-            bits.append(f'<span class="grok-ds">D {cluster.mean_difficulty:.1f}</span>')
-        if cluster.mean_stability > 0:
-            bits.append(f'<span class="grok-ds">S {cluster.mean_stability:.1f}d</span>')
-    if jump and cluster.label:
+        ds = _ds_collapsed_text(cluster)
+        if ds:
+            bits.append(f'<span class="grok-ds">{_esc(ds)}</span>')
+    if tag_jump and cluster.label:
+        bits.append(_tag_anchor(cluster.label))
+    elif jump and cluster.label:
         bits.append(_jump_anchor(cluster.label))
     return f'<summary class="grok-summary">{"".join(bits)}</summary>'
 
@@ -871,6 +941,7 @@ def _node_html(
     *,
     shown: str | None = None,
     jump: bool = False,
+    tag_jump: bool = False,
     open_: bool = False,
     extra_inner: str = "",
     css_class: str = "grok-node",
@@ -882,9 +953,16 @@ def _node_html(
         inner = _cluster_block(cluster, show_title=False, shown=shown)
     return (
         f'<details class="{_esc(css_class)}"{open_attr}>'
-        f"{_summary_row(cluster, shown=shown, jump=jump)}"
+        f"{_summary_row(cluster, shown=shown, jump=jump, tag_jump=tag_jump)}"
         f'<div class="grok-node-body">{inner}{extra_inner}</div>'
         "</details>"
+    )
+
+
+def _tree_header(report: Report) -> str:
+    return (
+        f"<h2>{_esc(tree_heading(report))}</h2>"
+        '<p class="grok-ds-key"><i>D = difficulty, S = stability</i></p>'
     )
 
 
@@ -899,10 +977,11 @@ def _sorted_tree_clusters(clusters: Sequence[Cluster]) -> list[Cluster]:
 
 
 def _tree_html(report: Report) -> str:
-    """One expandable <details> tree. No Strengths/Weaknesses H2."""
+    """One expandable <details> tree under Subdecks / Tags / Decks."""
     clusters = list(report.clusters)
     signal = has_review_signal(clusters)
     note = "" if signal else "<p>(no review signal yet)</p>"
+    header = _tree_header(report)
     if report.breakdown == BREAKDOWN_SUBDECK:
         scope_leaf = leaf_deck_label(report.scope) if report.scope else ""
         shown_map = _compact_shown(clusters)
@@ -919,6 +998,7 @@ def _tree_html(report: Report) -> str:
                     c,
                     shown=shown_map.get(c.label),
                     jump=True,
+                    tag_jump=is_schema_tag_label(c.label),
                     open_=False,
                 )
             )
@@ -927,6 +1007,7 @@ def _tree_html(report: Report) -> str:
             extra = '<div class="grok-children">' + "".join(child_bits) + "</div>"
         return (
             '<section class="grok-tree">'
+            + header
             + note
             + _node_html(
                 root,
@@ -941,20 +1022,23 @@ def _tree_html(report: Report) -> str:
     ordered = _sorted_tree_clusters(clusters)
     if not ordered:
         msg = "(no review signal yet)" if not signal else "(none)"
-        return f'<section class="grok-tree"><p>{msg}</p></section>'
+        return f'<section class="grok-tree">{header}<p>{msg}</p></section>'
     shown_map = _compact_shown(ordered)
-    jump = report.breakdown == BREAKDOWN_DECK
-    nodes = [
-        _node_html(
-            c,
-            shown=shown_map.get(c.label),
-            jump=jump and not is_schema_tag_label(c.label),
-            open_=False,
+    nodes = []
+    for c in ordered:
+        is_tag = report.breakdown == BREAKDOWN_SCHEMA or is_schema_tag_label(c.label)
+        nodes.append(
+            _node_html(
+                c,
+                shown=shown_map.get(c.label),
+                jump=not is_tag,
+                tag_jump=is_tag,
+                open_=False,
+            )
         )
-        for c in ordered
-    ]
     return (
         '<section class="grok-tree">'
+        + header
         + note
         + '<div class="grok-tree-grid">'
         + "".join(nodes)
@@ -1015,6 +1099,26 @@ _CHART_BOOT = """
   Chart.defaults.font.size = 11;
   Chart.defaults.borderColor = "rgba(255,255,255,0.12)";
   Chart.defaults.animation = false;
+  function grokFmtCount(n) {
+    try { return Number(n).toLocaleString("en-US"); } catch (e) { return String(n); }
+  }
+  function grokLabelWithCount(lab, n) {
+    return String(lab || "") + " (" + grokFmtCount(n) + ")";
+  }
+  function grokPieGenerateLabels(chart) {
+    var ds = (chart.data && chart.data.datasets && chart.data.datasets[0]) || {};
+    var data = ds.data || [];
+    var colors = ds.backgroundColor || [];
+    return (chart.data.labels || []).map(function (lab, i) {
+      return {
+        text: grokLabelWithCount(lab, data[i] || 0),
+        fillStyle: colors[i],
+        strokeStyle: colors[i],
+        hidden: false,
+        index: i
+      };
+    });
+  }
   var pie = data.pie || {};
   var pieCanvas = document.getElementById("grok-chart-pie");
   if (pieCanvas && pie.data && pie.data.length) {
@@ -1032,7 +1136,20 @@ _CHART_BOOT = """
         plugins: {
           legend: {
             position: "bottom",
-            labels: { color: "#e8e8e8", font: { size: 11 }, boxWidth: 10, padding: 6 }
+            labels: {
+              color: "#e8e8e8",
+              font: { size: 11 },
+              boxWidth: 10,
+              padding: 6,
+              generateLabels: grokPieGenerateLabels
+            }
+          },
+          tooltip: {
+            callbacks: {
+              label: function (ctx) {
+                return grokLabelWithCount(ctx.label, ctx.parsed);
+              }
+            }
           }
         }
       }
@@ -1167,13 +1284,14 @@ def _graphs_html(payload: GraphPayload, *, due_soon_heading_text: str = "Due soo
     blob = json.dumps(payload.to_chart_dict(), ensure_ascii=False, separators=(",", ":"))
     blob = blob.replace("<", "\\u003c")
     parts: list[str] = [
-        f'<h3>Card counts</h3>',
+        f'<h2>Card counts</h2>',
         f'<div class="grok-chart-block grok-chart-card grok-chart-pie-block" '
         f'data-renderer="{CHART_RENDERER}">',
         '<div class="grok-pie-wrap">',
         f'<canvas id="grok-chart-pie" class="grok-chart" data-chart="pie" '
         f'data-renderer="{CHART_RENDERER}" width="180" height="180"></canvas>',
         "</div>",
+        _pie_count_legend(payload.pie) if payload.pie else "",
         "</div>",
     ]
     if not payload.pie:
@@ -1192,7 +1310,7 @@ def _graphs_html(payload: GraphPayload, *, due_soon_heading_text: str = "Due soo
     ) -> None:
         if not has:
             return
-        parts.append(f"<h3>{_esc(title)}</h3>")
+        parts.append(f"<h2>{_esc(title)}</h2>")
         if subtitle:
             parts.append(f'<p class="grok-chart-caption">{_esc(subtitle)}</p>')
         style = f' style="{wrap_style}"' if wrap_style else ""
@@ -1248,7 +1366,7 @@ def _graphs_html(payload: GraphPayload, *, due_soon_heading_text: str = "Due soo
         bool(payload.difficulty),
     )
 
-    parts.append("<h3>Tier mix</h3>")
+    parts.append("<h2>Tier mix</h2>")
     if payload.tier_mix:
         parts.append(
             f'<div class="grok-chart-block grok-chart-card grok-chart-pie-block" '
@@ -1261,7 +1379,7 @@ def _graphs_html(payload: GraphPayload, *, due_soon_heading_text: str = "Due soo
     else:
         parts.append("<p>(none)</p>")
 
-    parts.append("<h3>Future due</h3>")
+    parts.append("<h2>Future due</h2>")
     # Chart.js: always emit the canvas, including empty/zero buckets.
     parts.append(
         f'<div class="grok-chart-block grok-chart-card grok-chart-card-hist '
@@ -1274,7 +1392,7 @@ def _graphs_html(payload: GraphPayload, *, due_soon_heading_text: str = "Due soo
     if not payload.future_due:
         parts.append("<p>(none)</p>")
 
-    parts.append(f"<h3>{_esc(due_soon_heading_text)}</h3>")
+    parts.append(f"<h2>{_esc(due_soon_heading_text)}</h2>")
     if payload.due_soon:
         n = len(payload.due_soon)
         h = max(120, 22 * n)

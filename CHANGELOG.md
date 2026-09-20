@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-09-20 (13b)
+
+- Beat 13b FIX PASS: menubar toggles→divider→alpha; deck jump opens overview; pie legend counts for PDF; graph H2s; Subdecks/Tags header + D/S key + spaced D/S; Collection→deckBrowser; tag jump→Browser. `0.14.1-beat13b`. Gate: `out/beat13b-fix.md`.
+
 ## 2026-09-20
 
 - Beat 13: Tutor UX — all **14** Notion items. Chart.js leftover three (tier mix / future due / due soon) + fixed-size cards; graphs at top; one expandable tree (no Strengths/Weaknesses H2, no “(listed under Subdecks)”); jump ↗️ `grok-anki:jump` + `nav_history` back/forward; This deck H2 leaf + muted *(includes subdecks)*; Anki-dark short scrollbar; due soon ≤10 soonest-first; collapsed rows (badge + D/S, 1–3 cols); Export `QFileDialog` each time + `last_export_dir` merge (AUTO skips dialog); Lesson `https://grok.com/?mode=auto` with **`PATH_CLIPBOARD_BARE`** still primary (never `?q=` with fronts); tabify Report\|Grok North, tab title **Report**, tips Undock / Close panel; This deck + Collection fill `#2d5a52`; menubar Collection / Export / Lesson / Report (alpha), Grok pane / Dock L/R, divider, This deck last. `&Grok Tutor` mnemonic. Pie/FSRS canvas ids unchanged. `grok_anki_web` unchanged. Jump `decks.select` writes Anki `curDeck` only (same as clicking a deck). AUTO `GROK_ANKI_BEAT13_*`. No note/field writes. No OE. Gate: `out/beat13-ux.md`. Research: `out/beat13-research.md`. `human_version` 0.14.0-beat13.
