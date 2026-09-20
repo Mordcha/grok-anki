@@ -44,6 +44,8 @@ Beat 10: Lesson 414 fix — copy prompt + bare `https://grok.com` (**PATH_CLIPBO
 
 Beat 11: **Grok Tutor** on the Anki menubar (after Help, not under Tools). Report charts are **inline SVG** (Card mix + Future due) with a legend; no labels inside bar segments. Tag prefix strip, alert-style Strong/Watch/Weak badges, subdeck dedupe. See `out/beat11-visual.md`.
 
+Beat 12: Chart.js (vendored, no CDN) pie + FSRS histograms in a Tutor QWebEngineView; PDF export of the same HTML. CSS/SVG bars are not Ship for those four graphs. See `out/beat12-graphs.md`.
+
 ## Layout
 
 ```
@@ -55,9 +57,12 @@ addon/                  Anki add-on (symlink this folder)
   lesson_pdf.py         Lesson PDF (Qt print-to-PDF / Helvetica fallback)
   open_grok.py          embed / external URL / clipboard / PATH_CLIPBOARD_BARE
   report_panel.py       menubar Grok Tutor → Report + Grok + Export + Lesson
-  report_html.py        local QTextBrowser HTML + inline-SVG charts
-  export_report.py      local markdown + JSON; reveal in file manager
-  web_profile.py        QWebEngine persistent storage path (`grok_anki_web`)
+  report_html.py        local report HTML + Chart.js canvases (pie / FSRS)
+  graphs.py             backend.graphs payload + CardRow fallback
+  report_pdf.py         QWebEnginePage.printToPdf of the chart HTML
+  export_report.py      PDF primary + markdown/JSON sidecars
+  web/                  vendored Chart.js 4.4.8 (MIT)
+  web_profile.py        Grok pane `grok_anki_web`; report `grok_anki_report`
   prefs.py              dock side JSON under Anki base (`grok_anki_prefs.json`)
   chrome.py             button labels / tooltips / menubar spec
   tutor_menu.py         top-level Grok Tutor QMenu (after Help)
@@ -80,6 +85,7 @@ out/beat9-ux.md
 out/beat9b-lesson.md
 out/beat10-lesson-stats.md
 out/beat11-visual.md
+out/beat12-graphs.md
 TRACKER.md              live status + board URLs
 ```
 
@@ -308,6 +314,28 @@ anki -b "$ANKI_BASE"
 ```
 
 Gate: `out/beat11-visual.md`. Desktop live prove is on DESKTOP-L6JF65U (Forge).
+
+## Beat 12 — Chart.js graphs + PDF
+
+Same symlink. Restart Anki. Version `0.13.0-beat12`.
+
+- Tutor report is a **QWebEngineView** (not QTextBrowser) so Chart.js can paint. Profile directory `$ANKI_BASE/grok_anki_report` — **not** `grok_anki_web`.
+- Ship graphs: Card counts **pie** (New/Learn/Relearn/Young/Mature/Suspended/Buried); FSRS **stability**, **retrievability**, **difficulty** histograms with dark axes and gradient-style bins. Data: `col._backend.graphs(search, days=365)` when present, else local aggregates.
+- **Export** writes a **PDF** of that HTML (`printToPdf`, ~800px). Markdown + JSON remain sidecars.
+- Menubar title is `&Grok Tutor` so **G** is the access key (underline).
+- Subdecks vs Weaknesses: identical leaf rows are not listed twice.
+- CSS/SVG table bars from Beat 11 are leftover only (tier mix / future due). They are not the Ship renderer.
+
+```sh
+GROK_ANKI_BEAT12_AUTO=1 \
+GROK_ANKI_BEAT12_DUMP=out/beat12-dump.txt \
+GROK_ANKI_BEAT12_PROOF=out/beat12-dock-proof.png \
+GROK_ANKI_BEAT12_GRAPH_DIR=out \
+GROK_ANKI_BEAT12_EXPORT_DIR=out/beat12-export \
+anki -b "$ANKI_BASE"
+```
+
+Gate: `out/beat12-graphs.md`. Desktop live prove is on DESKTOP-L6JF65U (Forge).
 
 ## Rules
 

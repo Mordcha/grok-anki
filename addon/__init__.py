@@ -1,5 +1,5 @@
-# Beat 11: top-level Grok Tutor menubar + inline-SVG report charts. Persistent grok_anki_web unchanged.
-# No collection writes. No OE. Grok button stays aggregates-only.
+# Beat 12: Chart.js Tutor graphs + PDF print. Persistent grok_anki_web unchanged.
+# Report webview uses grok_anki_report. No collection writes. No OE.
 
 from __future__ import annotations
 
@@ -9,6 +9,10 @@ except ImportError:
     _mw = None
 
 if _mw is not None:
+    try:
+        _mw.addonManager.setWebExports(__name__, r"web/.*(js|css)")
+    except Exception:
+        pass
     from . import tutor_menu, report_panel, grok_pane, sidebar
 
     tutor_menu.setup()

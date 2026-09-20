@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-09-20
+
+- Beat 12: Anki-grade **Chart.js** graphs in a Tutor **QWebEngineView** + **PDF** export of the same HTML. Vendored Chart.js **4.4.8** (MIT) under `addon/web/` — no CDN. Renderer `chartjs`. Ship: Card counts **pie**, FSRS **stability / retrievability / difficulty** histograms (dark axes, labels, RdYlGn bins). Data prefers `mw.col._backend.graphs(search=..., days=365)`; fallback is CardRow/cluster aggregates. CSS/SVG table bars are **not** Ship for those four (Beat 11 leftover only). Export primary = `QWebEnginePage.printToPdf` (~800px offscreen); md/json sidecar. Menubar access key **&Grok Tutor**. Subdecks vs Weaknesses leaf dedupe. Report profile `grok_anki_report` (does not clobber `grok_anki_web`). Lesson `PATH_CLIPBOARD_BARE` unchanged. AUTO `GROK_ANKI_BEAT12_*`. No collection writes. No OE. Gate: `out/beat12-graphs.md`. `human_version` 0.13.0-beat12.
+
 ## 2026-09-19
 
 - Beat 11: **Grok Tutor** is a top-level Anki menubar menu (after Help, AnKing pattern) — not Tools. Report HTML: **inline SVG** stacked/vbar charts (Card mix + Future due) + PNG data-URI twin for QTextBrowser; legend under the bar (swatch · name · count); **no in-segment labels**. User-facing cluster → **tags** / **subdecks** / **decks**. Strip shared / `Med::Endeavor::` tag heads; keep `Med::TOP200`. Strong/Watch/Weak **alert badges** wrap under the title. No orphan `)`; `<wbr>` only at `::`. Subdeck rows that restate the parent leaf are omitted. Prior beats used CSS table bars — those are not charts. AUTO `GROK_ANKI_BEAT11_*`. `PATH_CLIPBOARD_BARE` unchanged. Persistent `grok_anki_web` unchanged. No collection writes. No OE. Gate: `out/beat11-visual.md`. `human_version` 0.12.0-beat11.

@@ -1,6 +1,11 @@
 from __future__ import annotations
 
-from addon.web_profile import PROFILE_DIRNAME, grok_web_storage_path
+from addon.web_profile import (
+    PROFILE_DIRNAME,
+    REPORT_PROFILE_DIRNAME,
+    grok_web_storage_path,
+    report_web_storage_path,
+)
 
 
 def test_grok_web_storage_path_uses_anki_base(tmp_path):
@@ -21,6 +26,17 @@ def test_grok_web_storage_path_arg_wins_over_env(monkeypatch, tmp_path):
 
 def test_profile_dirname_unchanged_beat9():
     assert PROFILE_DIRNAME == "grok_anki_web"
+    assert REPORT_PROFILE_DIRNAME == "grok_anki_report"
+    assert PROFILE_DIRNAME != REPORT_PROFILE_DIRNAME
+
+
+def test_report_profile_does_not_clobber_grok_web(tmp_path):
+    grok = grok_web_storage_path(tmp_path / "Anki2")
+    report = report_web_storage_path(tmp_path / "Anki2")
+    assert grok.name == "grok_anki_web"
+    assert report.name == "grok_anki_report"
+    assert grok != report
+    assert grok.parent == report.parent
 
 
 def test_default_is_under_anki2_not_oe(monkeypatch, tmp_path):

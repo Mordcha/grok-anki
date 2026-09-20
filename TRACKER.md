@@ -27,5 +27,6 @@
 | **Beat 9b** | **Landed in-repo** (2026-09-18). Lesson unlock: toolbar **Lesson** (primary row with Export / This deck / Collection). Prompt to grok.com via PATH_EMBED; no Anki card generation. Privacy mode B (owner yes): sanitized weak/watch fronts on Lesson press only; Grok stays aggregates-only. Caps 100/200. `addon/lesson.py`. `grok_anki_web` unchanged. Gate: `out/beat9b-lesson.md`. `human_version` 0.10.0-beat9b. |
 | **Beat 10** | **Landed in-repo** (2026-09-19). Lesson 414 fix: **PATH_CLIPBOARD_BARE** (copy + bare grok.com, never long `?q=`). In-panel Lesson + Export Lesson PDF. Leaf deck labels. Anki-stats-style card mix / future-due / optional FSRS. Gate: `out/beat10-lesson-stats.md`. `human_version` 0.11.0-beat10. |
 | **Beat 11** | **Landed in-repo** (2026-09-19). Top-level **Grok Tutor** menubar (after Help). Inline-SVG Card mix + Future due (PNG data-URI for QTextBrowser); legend, no in-segment text. cluster→tags/subdecks; prefix strip; alert badges; wrap + subdeck dedupe. Gate: `out/beat11-visual.md`. `human_version` 0.12.0-beat11. |
+| **Beat 12** | **Landed in-repo** (2026-09-20). Stack A **Chart.js** (vendored 4.4.8 MIT) in a Tutor QWebEngineView. Pie + FSRS stability/retrievability/difficulty. PDF via `printToPdf`. Menubar `&Grok Tutor`. Subdecks/Weaknesses dedupe. Report profile `grok_anki_report`; `grok_anki_web` unchanged. Gate: `out/beat12-graphs.md`. `human_version` 0.13.0-beat12. |
 | Spike 4 | not this beat |
-| Last change | 2026-09-19 Beat 11 menubar + visual report |
+| Last change | 2026-09-20 Beat 12 Chart.js graphs + PDF |

@@ -88,3 +88,12 @@ out/*
 !out/beat11-desktop-prove.bat
 !out/beat11-export/
 !out/beat11-export/**
+
+!out/beat12-*.md
+!out/beat12-*.png
+!out/beat12-*.pdf
+!out/beat12-dump.txt
+!out/beat12-web-dump.txt
+!out/beat12-desktop-prove.bat
+!out/beat12-export/
+!out/beat12-export/**

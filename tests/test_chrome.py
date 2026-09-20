@@ -46,8 +46,8 @@ from addon.chrome import (
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def test_version_beat11():
-    assert HUMAN_VERSION == "0.12.0-beat11"
+def test_version_beat12():
+    assert HUMAN_VERSION == "0.13.0-beat12"
     data = json.loads((ROOT / "addon/manifest.json").read_text(encoding="utf-8"))
     assert data["human_version"] == HUMAN_VERSION
 
@@ -135,7 +135,11 @@ def test_tools_submenu_structure():
         "Dock left",
         "Dock right",
     ]
+    from addon.chrome import TOOLS_MENU_MNEMONIC
+
     assert TOOLS_MENU == "Grok Tutor"
+    assert TOOLS_MENU_MNEMONIC == "&Grok Tutor"
+    assert TOOLS_MENU_MNEMONIC.startswith("&G")
     assert TOOLS_MENU_ACTIONS == (
         MENU_REPORT,
         MENU_GROK_PANE,
@@ -248,6 +252,9 @@ def test_report_panel_toolbar_order_and_grok_label():
     assert "open_sanitized" not in lesson_fn
     assert "grok_prompt_url" not in lesson_fn
     assert "open_sanitized(lesson" not in src
+    assert "GROK_ANKI_BEAT12_AUTO" in src
+    assert "GROK_ANKI_BEAT12_DUMP" in src
+    assert "GROK_ANKI_BEAT12_PROOF" in src
     assert "GROK_ANKI_BEAT11_AUTO" in src
     assert "GROK_ANKI_BEAT11_DUMP" in src
     assert "GROK_ANKI_BEAT11_PROOF" in src
@@ -257,6 +264,9 @@ def test_report_panel_toolbar_order_and_grok_label():
     assert ".chrome.txt" in src
     assert "menu_dump_lines" in src
     assert "CHART_RENDERER" in src
+    assert "collect_graph_payload" in src
+    assert "grok_anki_report" in src
+    assert "printToPdf" in (ROOT / "addon/report_pdf.py").read_text(encoding="utf-8")
     assert "WordWrap" in src
     assert "WrapAnywhere" not in src
     write_fn = src[src.find("def _write_dump") : src.find("def refresh")]
@@ -272,3 +282,21 @@ def test_report_panel_toolbar_order_and_grok_label():
 def test_web_profile_path_not_touched():
     src = (ROOT / "addon/web_profile.py").read_text(encoding="utf-8")
     assert 'PROFILE_DIRNAME = "grok_anki_web"' in src
+    assert 'REPORT_PROFILE_DIRNAME = "grok_anki_report"' in src
+    grok = (ROOT / "addon/grok_pane.py").read_text(encoding="utf-8")
+    assert "grok_web_storage_path" in grok
+    assert "report_web_storage_path" not in grok
+
+
+def test_menubar_mnemonic_in_tutor_menu():
+    src = (ROOT / "addon/tutor_menu.py").read_text(encoding="utf-8")
+    assert "TOOLS_MENU_MNEMONIC" in src
+    assert "menu_access_key=G" in src
+    assert 'QMenu(TOOLS_MENU_MNEMONIC' in src
+
+
+def test_lesson_path_clipboard_bare_unchanged():
+    src = (ROOT / "addon/open_grok.py").read_text(encoding="utf-8")
+    assert 'PATH_CLIPBOARD_BARE = "PATH_CLIPBOARD_BARE"' in src
+    panel = (ROOT / "addon/report_panel.py").read_text(encoding="utf-8")
+    assert "open_clipboard_bare" in panel

@@ -22,17 +22,31 @@ from addon.report_html import (
     _stacked_bar,
     apply_bar_theme,
     card_mix_counts,
+    deduped_weaknesses,
     due_horizon_counts,
     due_load_bars,
     due_soon_heading,
     format_lesson_html,
     format_report_html,
     html_looks_like_field_leak,
+    html_without_vendored_js,
     is_near_white,
     palette_is_dark,
     stacked_bar_svg,
     tier_mix_counts,
     vbar_svg,
+)
+from addon.graphs import (
+    CHARTJS_VERSION,
+    SOURCE_BACKEND,
+    SOURCE_FALLBACK,
+    GraphPayload,
+    chartjs_path,
+    fallback_from_report,
+    payload_from_proto,
+    pie_from_clusters,
+    rebin_days,
+    rebin_percent_map,
 )
 
 
@@ -92,7 +106,7 @@ _LEAK = (
 
 
 def test_html_human_labels_and_framing():
-    html = format_report_html(_pair_report())
+    html = html_without_vendored_js(format_report_html(_pair_report()))
     assert "Grok Tutor report" in html
     assert "Average ease" in html
     assert "Lapses" in html
@@ -113,15 +127,19 @@ def test_html_human_labels_and_framing():
 def test_html_charts_tier_mix_and_due_load():
     report = _pair_report()
     html = format_report_html(report, dark=True)
-    assert CHART_RENDERER == "inline-svg"
+    body = html_without_vendored_js(html)
+    assert CHART_RENDERER == "chartjs"
+    assert CHARTJS_VERSION == "4.4.8"
     assert "Tier mix" in html
-    assert "Card mix" in html
+    assert "Card counts" in html
+    assert 'id="grok-chart-pie"' in html
+    assert "<canvas" in html
+    assert 'data-renderer="chartjs"' in html
+    assert 'id="grok-chartjs"' in html
     assert "Future due" in html
     assert "Due soon by tags" in html
     assert "Due soon by cluster" not in html
     assert "cluster" not in due_soon_heading(report)
-    assert 'data-renderer="inline-svg"' in html
-    assert "<svg" in html
     assert "grok-chart" in html
     assert "grok-legend" in html
     assert "class=\"grok-badge" in html or "grok-badge" in html
@@ -136,12 +154,12 @@ def test_html_charts_tier_mix_and_due_load():
     bars = due_load_bars(report.clusters)
     assert bars
     assert all(0.0 <= v <= 1.0 for _, v in bars)
-    assert "cdn." not in html.lower()
-    assert "chart.js" not in html.lower()
-    assert "https://" not in html.lower()
-    stripped = html.lower().replace('xmlns="http://www.w3.org/2000/svg"', "")
+    assert "cdn." not in body.lower()
+    assert "cdn.jsdelivr" not in html.lower()
+    assert "unpkg.com" not in html.lower()
+    assert "https://cdn" not in html.lower()
+    stripped = body.lower().replace('xmlns="http://www.w3.org/2000/svg"', "")
     assert "http://" not in stripped
-    # No in-segment letter-stack: SVG has no text nodes; old font-in-cell gone.
     for svg in re.findall(r"<svg[\s\S]*?</svg>", html):
         assert "<text" not in svg
         assert "Mature" not in svg
@@ -151,6 +169,10 @@ def test_html_charts_tier_mix_and_due_load():
     assert "Cardiovascular" in html
     assert "TOP200" in html
     assert "Med<wbr>::TOP200" in html or "Med::TOP200" in html
+    # Card mix CSS/SVG stacked bar is not the Ship pie.
+    pie_block = html.split("Card counts", 1)[1].split("<h3>", 1)[0]
+    assert "<canvas" in pie_block
+    assert 'data-chart="pie"' in pie_block
 
 
 def test_html_future_due_is_vbar_svg():
@@ -297,10 +319,15 @@ def test_html_subdeck_details_sections():
     # as heading + immediate inner title.
     assert "<h2>Subdecks</h2>" in html
     sub = html.split("<h2>Subdecks</h2>", 1)[1]
-    sub = sub.split("<h3>Tier mix</h3>", 1)[0]
+    sub = sub.split("<h3>Card counts</h3>", 1)[0]
     assert sub.count("<h3>") == 1
     after_h3 = sub.split("</h3>", 1)[-1]
     assert "<b>Radiology" not in after_h3
+    # Subdecks vs Weaknesses: same leaf is not listed twice.
+    assert deduped_weaknesses(report) == []
+    weak_sec = html.split("<h2>Weaknesses</h2>", 1)[-1]
+    assert "(listed under Subdecks)" in weak_sec
+    assert weak_sec.split("<h2>", 1)[0].count("Radiology") == 0
 
 
 def test_html_escapes_label_no_field_tag():
@@ -423,8 +450,137 @@ def test_html_no_review_signal():
         FakeSource({"deck:GrokTutor::_smoke": rows}),
         queries=["deck:GrokTutor::_smoke"],
     )
-    html = format_report_html(report)
+    html = html_without_vendored_js(format_report_html(report))
     assert "(no review signal yet)" in html
     assert "deck:GrokTutor::_smoke" not in html
     assert "query=" not in html
     assert "Front" not in html
+
+
+def test_chartjs_vendored_no_cdn():
+    path = chartjs_path()
+    assert path.is_file()
+    text = path.read_text(encoding="utf-8")
+    assert "Chart.js v4.4.8" in text
+    assert "cdn.jsdelivr" not in text
+    assert "unpkg.com" not in text
+    license_txt = (path.parent / "LICENSE-chartjs.txt").read_text(encoding="utf-8")
+    assert "MIT" in license_txt
+
+
+def test_html_chartjs_canvases_from_mock_graphs():
+    payload = GraphPayload(
+        source=SOURCE_BACKEND,
+        fsrs=True,
+        pie=(("New", 2, "#6baed6"), ("Mature", 5, "#31a354")),
+        stability=(("1–2d", 3), ("7–13d", 8)),
+        retrievability=((0, 1), (5, 2), (90, 10), (95, 4)),
+        difficulty=((0, 12), (55, 3), (95, 6)),
+        retrievability_avg=62.0,
+        difficulty_avg=56.0,
+        stability_median=7.0,
+        knowledge_cards=12.0,
+        knowledge_notes=6.0,
+        search='deck:"PA"',
+    )
+    html = format_report_html(_pair_report(), graphs=payload, dark=True)
+    assert 'data-renderer="chartjs"' in html
+    assert 'id="grok-chart-pie"' in html
+    assert 'id="grok-chart-stability"' in html
+    assert 'id="grok-chart-retrievability"' in html
+    assert 'id="grok-chart-difficulty"' in html
+    assert 'id="grok-chartjs"' in html
+    assert "grokDumpCharts" in html
+    assert "backend.graphs" in html
+    assert "Average retrievability" in html
+    assert "Median difficulty" in html
+    body = html_without_vendored_js(html)
+    assert "cdn." not in body.lower()
+    assert "<canvas" in body
+    # CSS stacked Card mix is gone.
+    assert "<h3>Card mix</h3>" not in html
+
+
+def test_fallback_payload_from_report_bins():
+    report = _pair_report()
+    payload = fallback_from_report(report)
+    assert payload.source == SOURCE_FALLBACK
+    pie = pie_from_clusters(report.clusters)
+    assert pie
+    assert any(lab in {"Young", "Mature", "New"} for lab, _n, _c in pie)
+
+
+class _Counts:
+    def __init__(self, **kw):
+        self.newCards = kw.get("newCards", 0)
+        self.learn = kw.get("learn", 0)
+        self.relearn = kw.get("relearn", 0)
+        self.young = kw.get("young", 0)
+        self.mature = kw.get("mature", 0)
+        self.suspended = kw.get("suspended", 0)
+        self.buried = kw.get("buried", 0)
+
+
+class _CardCounts:
+    def __init__(self, excl, incl=None):
+        self.excluding_inactive = excl
+        self.including_inactive = incl or excl
+
+
+class _Eases:
+    def __init__(self, mapping, average=0.0):
+        self.eases = mapping
+        self.average = average
+
+
+class _Intervals:
+    def __init__(self, mapping):
+        self.intervals = mapping
+
+
+class _Retr:
+    def __init__(self, mapping, average=0.0, sum_by_card=0.0, sum_by_note=0.0):
+        self.retrievability = mapping
+        self.average = average
+        self.sum_by_card = sum_by_card
+        self.sum_by_note = sum_by_note
+
+
+class _GraphsResp:
+    def __init__(self):
+        self.fsrs = True
+        self.card_counts = _CardCounts(
+            _Counts(newCards=4, learn=1, young=10, mature=20, suspended=2)
+        )
+        self.difficulty = _Eases({0: 5, 55: 3, 96: 2}, average=56.0)
+        self.retrievability = _Retr({10: 2, 90: 8, 99: 1}, average=62.0, sum_by_card=9.1)
+        self.stability = _Intervals({3: 4, 14: 6, 400: 1})
+
+
+def test_payload_from_mock_backend_proto():
+    payload = payload_from_proto(_GraphsResp(), search="deck:current")
+    assert payload.source == SOURCE_BACKEND
+    assert payload.fsrs
+    labels = [lab for lab, _n, _c in payload.pie]
+    assert "New" in labels
+    assert "Mature" in labels
+    assert "Suspended" in labels
+    assert payload.retrievability
+    assert payload.difficulty
+    assert payload.stability
+    html = format_report_html(_pair_report(), graphs=payload)
+    assert 'data-chart="pie"' in html
+    assert 'data-chart="retrievability"' in html
+    assert 'data-chart="difficulty"' in html
+    assert 'data-chart="stability"' in html
+
+
+def test_rebin_percent_and_days():
+    bins = rebin_percent_map({0: 2, 3: 1, 97: 4, 100: 1})
+    by = dict(bins)
+    assert by[0] == 3
+    assert by[95] == 5
+    days = rebin_days({0: 1, 8: 2, 400: 3})
+    labs = [lab for lab, _n in days]
+    assert any("7" in lab or "8" in lab or "14" in lab for lab in labs)
+    assert days[-1][1] >= 3

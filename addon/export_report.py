@@ -35,6 +35,7 @@ ENV_EXPORT_DIR_BEAT8 = "GROK_ANKI_BEAT8_EXPORT_DIR"
 ENV_EXPORT_DIR_BEAT9 = "GROK_ANKI_BEAT9_EXPORT_DIR"
 ENV_EXPORT_DIR_BEAT10 = "GROK_ANKI_BEAT10_EXPORT_DIR"
 ENV_EXPORT_DIR_BEAT11 = "GROK_ANKI_BEAT11_EXPORT_DIR"
+ENV_EXPORT_DIR_BEAT12 = "GROK_ANKI_BEAT12_EXPORT_DIR"
 FILENAME_PREFIX = "grok-tutor-report"
 EXPORTS_SUBDIR = "grok-anki-exports"
 
@@ -44,6 +45,8 @@ class ExportResult:
     markdown_path: Path
     json_path: Path
     lesson_pdf_path: Path | None = None
+    report_pdf_path: Path | None = None
+    pdf_method: str = ""
 
 
 def default_export_dir(*, anki_base: str | Path | None = None) -> Path:
@@ -53,7 +56,8 @@ def default_export_dir(*, anki_base: str | Path | None = None) -> Path:
     AUTO: GROK_ANKI_BEAT5_EXPORT_DIR wins; no dialog.
     """
     env = (
-        os.environ.get(ENV_EXPORT_DIR_BEAT11)
+        os.environ.get(ENV_EXPORT_DIR_BEAT12)
+        or os.environ.get(ENV_EXPORT_DIR_BEAT11)
         or os.environ.get(ENV_EXPORT_DIR_BEAT10)
         or os.environ.get(ENV_EXPORT_DIR_BEAT9)
         or os.environ.get(ENV_EXPORT_DIR_BEAT8)
@@ -212,15 +216,55 @@ def export_report(
     now: datetime | None = None,
     anki_base: str | Path | None = None,
     lesson=None,
+    html: str | None = None,
+    pdf_printer=None,
 ) -> ExportResult:
     dest = Path(dest_dir) if dest_dir is not None else default_export_dir(anki_base=anki_base)
     dest.mkdir(parents=True, exist_ok=True)
     stem = timestamped_stem(now)
     md = export_markdown(report, dest / f"{stem}.md")
     js = export_json(report, dest / f"{stem}.json")
-    pdf = None
+    lesson_pdf = None
     if lesson is not None:
         from .lesson_pdf import export_lesson_pdf
 
-        pdf = export_lesson_pdf(lesson, dest, now=now, stem=stem.replace("report", "lesson"))
-    return ExportResult(markdown_path=md, json_path=js, lesson_pdf_path=pdf)
+        lesson_pdf = export_lesson_pdf(
+            lesson, dest, now=now, stem=stem.replace("report", "lesson")
+        )
+    report_pdf = None
+    pdf_method = ""
+    body = html
+    if body is None:
+        try:
+            from .report_html import format_report_html
+
+            body = format_report_html(report, lesson=lesson)
+        except Exception:
+            body = None
+    if body:
+        pdf_path = dest / f"{stem}.pdf"
+        if pdf_printer is not None:
+            try:
+                got = pdf_printer(body, pdf_path)
+            except Exception:
+                got = None
+            if got is not None:
+                report_pdf = Path(got)
+                pdf_method = "printer"
+        else:
+            from .report_pdf import print_report_pdf, write_fallback_pdf
+
+            got = print_report_pdf(body, pdf_path)
+            if got is not None:
+                report_pdf = Path(got)
+                pdf_method = "printToPdf"
+            else:
+                report_pdf = write_fallback_pdf(pdf_path)
+                pdf_method = "fallback"
+    return ExportResult(
+        markdown_path=md,
+        json_path=js,
+        lesson_pdf_path=lesson_pdf,
+        report_pdf_path=report_pdf,
+        pdf_method=pdf_method,
+    )

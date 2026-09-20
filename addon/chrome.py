@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-HUMAN_VERSION = "0.12.0-beat11"
+HUMAN_VERSION = "0.13.0-beat12"
 
 # Narrow enough that the user can drag the dock to ≤ ~25% of the main window.
 # Beat 8 was 200; owner rejected that as still too wide. Inner widgets must
@@ -32,7 +32,7 @@ TIP_OPEN_GROK = TIP_GROK
 
 BTN_EXPORT = "Export"
 TIP_EXPORT = (
-    "Save markdown and JSON to the export folder, then open that folder in the file manager. "
+    "Save a PDF of the report with graphs, plus markdown/JSON sidecars, then open that folder. "
     "Includes a Lesson PDF when a lesson is in memory."
 )
 
@@ -69,6 +69,8 @@ TIP_DOCK_CLOSE = "Close this pane"
 TIP_DOCK_FLOAT = "Float / undock this pane"
 
 TOOLS_MENU = "Grok Tutor"
+# Qt menubar access key — underline G (owner: menubar-no-underline.png).
+TOOLS_MENU_MNEMONIC = "&Grok Tutor"
 MENU_REPORT = "Report"
 MENU_GROK_PANE = "Grok pane"
 MENU_THIS_DECK = "This deck"

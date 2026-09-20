@@ -1,19 +1,18 @@
-"""Local QTextBrowser HTML for the Grok Tutor report. No network. No CDN.
+"""Local report HTML for the Grok Tutor dock. No network. No CDN.
 
 Scores stay under the hood. Tiers are the words strong / watch / weak / new.
 Labels are escaped so note-field HTML cannot leak into the dock.
 
-Charts are theme-aware: no white / near-white filled or empty bars.
-
-Beat 11 renderer: **inline SVG** (stacked / vbar, no in-segment text) plus a
-tiny PNG data-URI twin so QTextBrowser actually paints the bars. Qt rich text
-ignores raw `<svg>` tags. CSS table bars are not charts.
+Beat 12 renderer: **Chart.js** (vendored MIT) pie + FSRS histograms in a
+QWebEngineView. CSS/SVG table bars are leftover only — not Ship for Card
+counts / Stability / Retrievability / Difficulty.
 """
 
 from __future__ import annotations
 
 import base64
 import html
+import json
 import re
 import struct
 import zlib
@@ -27,6 +26,13 @@ from .grouping import (
     is_schema_tag_label,
     leaf_deck_label,
 )
+from .graphs import (
+    CHARTJS_VERSION,
+    GraphPayload,
+    chartjs_source,
+    fallback_from_report,
+    report_css_source,
+)
 from .local_agg import (
     BREAKDOWN_DECK,
     BREAKDOWN_SCHEMA,
@@ -39,8 +45,9 @@ from .local_agg import (
     has_review_signal,
 )
 
-# Named in the Beat 11 gate. Not CSS table bars.
-CHART_RENDERER = "inline-svg"
+# Named in the Beat 12 gate. CSS/SVG bars are not Ship for the four graphs.
+CHART_RENDERER = "chartjs"
+LEFTOVER_BAR_RENDERER = "inline-svg"
 
 # Qt rich-text subset: tables + bgcolor. No remote images / scripts.
 _TIER_COLOR = {
@@ -434,7 +441,7 @@ def stacked_bar_svg(items: Sequence[tuple[str, int, str]], *, width: int = 200, 
         x += w
     return (
         f'<svg xmlns="http://www.w3.org/2000/svg" class="grok-chart-svg" '
-        f'data-renderer="{CHART_RENDERER}" viewBox="0 0 {width} {height}" '
+        f'data-renderer="{LEFTOVER_BAR_RENDERER}" viewBox="0 0 {width} {height}" '
         f'width="100%" height="{height}" role="img">'
         + "".join(rects)
         + "</svg>"
@@ -484,7 +491,7 @@ def vbar_svg(
         x += bar_w + gap
     return (
         f'<svg xmlns="http://www.w3.org/2000/svg" class="grok-chart-svg" '
-        f'data-renderer="{CHART_RENDERER}" viewBox="0 0 {width} {height}" '
+        f'data-renderer="{LEFTOVER_BAR_RENDERER}" viewBox="0 0 {width} {height}" '
         f'width="100%" height="{height}" role="img">'
         + "".join(rects)
         + "</svg>"
@@ -526,7 +533,7 @@ def _chart_img(uri: str, alt: str, *, height: int) -> str:
     if not uri:
         return ""
     return (
-        f'<img class="grok-chart" data-renderer="{CHART_RENDERER}" '
+        f'<img class="grok-chart" data-renderer="{LEFTOVER_BAR_RENDERER}" '
         f'width="100%" height="{height}" src="{uri}" alt="{_esc(alt)}" />'
     )
 
@@ -577,7 +584,7 @@ def _mix_chart(
     img = _chart_img(uri, alt, height=16)
     legend = _legend_html(items, tier_badges=tier_badges)
     return (
-        f'<div class="grok-chart-block" data-renderer="{CHART_RENDERER}">'
+        f'<div class="grok-chart-block" data-renderer="{LEFTOVER_BAR_RENDERER}">'
         f"{svg}{img}{legend}</div>"
     )
 
@@ -595,7 +602,7 @@ def _vbar_chart(
     img = _chart_img(uri, alt, height=72)
     legend = _legend_html(items)
     return (
-        f'<div class="grok-chart-block" data-renderer="{CHART_RENDERER}">'
+        f'<div class="grok-chart-block" data-renderer="{LEFTOVER_BAR_RENDERER}">'
         f"{svg}{img}{legend}</div>"
     )
 
@@ -775,6 +782,217 @@ def _subdeck_details(clusters: Sequence[Cluster], *, scope: str = "") -> str:
     return "\n".join(parts)
 
 
+def _cluster_leaf(cluster: Cluster) -> str:
+    return leaf_deck_label(cluster.label) or cluster.label
+
+
+def subdeck_shown_leaves(report: Report) -> set[str]:
+    """Leaves listed under Subdecks (parent leftover omitted)."""
+    if report.breakdown != BREAKDOWN_SUBDECK:
+        return set()
+    scope_leaf = leaf_deck_label(report.scope) if report.scope else ""
+    out: set[str] = set()
+    for c in report.clusters:
+        if c.error:
+            continue
+        leaf = _cluster_leaf(c)
+        if scope_leaf and leaf == scope_leaf:
+            continue
+        out.add(leaf)
+    return out
+
+
+def deduped_weaknesses(report: Report) -> list[Cluster]:
+    """Drop Weaknesses rows whose leaf was already listed under Subdecks."""
+    shown = subdeck_shown_leaves(report)
+    if not shown:
+        return list(report.weaknesses)
+    return [c for c in report.weaknesses if _cluster_leaf(c) not in shown]
+
+
+_CHART_BOOT = """
+(function () {
+  if (typeof Chart === "undefined") { return; }
+  var el = document.getElementById("grok-chart-data");
+  if (!el) { return; }
+  var data;
+  try { data = JSON.parse(el.textContent || "{}"); } catch (e) { return; }
+  Chart.defaults.color = "#e8e8e8";
+  Chart.defaults.font.family = "sans-serif";
+  Chart.defaults.font.size = 11;
+  Chart.defaults.borderColor = "rgba(255,255,255,0.12)";
+  var pie = data.pie || {};
+  var pieCanvas = document.getElementById("grok-chart-pie");
+  if (pieCanvas && pie.data && pie.data.length) {
+    new Chart(pieCanvas, {
+      type: "pie",
+      data: {
+        labels: pie.labels,
+        datasets: [{ data: pie.data, backgroundColor: pie.colors, borderWidth: 0 }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: {
+            position: "bottom",
+            labels: { color: "#e8e8e8", font: { size: 11 }, boxWidth: 10, padding: 6 }
+          }
+        }
+      }
+    });
+  }
+  function hist(id, spec, fallbackColor) {
+    var c = document.getElementById(id);
+    if (!c || !spec || !spec.data || !spec.data.length) { return; }
+    var bg = spec.colors && spec.colors.length ? spec.colors : (fallbackColor || "#6baed6");
+    new Chart(c, {
+      type: "bar",
+      data: {
+        labels: spec.labels,
+        datasets: [{
+          data: spec.data,
+          backgroundColor: bg,
+          borderWidth: 0,
+          barPercentage: 0.92,
+          categoryPercentage: 0.96
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: { legend: { display: false } },
+        scales: {
+          x: {
+            ticks: { color: "#c0c0c0", font: { size: 11 }, maxRotation: 0, autoSkip: true, maxTicksLimit: 6 },
+            grid: { color: "rgba(255,255,255,0.08)" },
+            border: { color: "#888888" }
+          },
+          y: {
+            beginAtZero: true,
+            ticks: { color: "#c0c0c0", font: { size: 11 }, precision: 0 },
+            grid: { color: "rgba(255,255,255,0.08)" },
+            border: { color: "#888888" }
+          }
+        }
+      }
+    });
+  }
+  hist("grok-chart-stability", data.stability, "#6baed6");
+  hist("grok-chart-retrievability", data.retrievability, "#74c476");
+  hist("grok-chart-difficulty", data.difficulty, "#fb6a4a");
+  window.GROK_CHARTS_READY = true;
+  window.GROK_CHART_RENDERER = "chartjs";
+  window.GROK_GRAPHS_SOURCE = data.source || "";
+  window.grokDumpCharts = function () {
+    var ids = ["grok-chart-pie", "grok-chart-stability", "grok-chart-retrievability", "grok-chart-difficulty"];
+    var out = {};
+    ids.forEach(function (id) {
+      var c = document.getElementById(id);
+      out[id] = (c && c.toDataURL) ? c.toDataURL("image/png") : "";
+    });
+    return JSON.stringify(out);
+  };
+})();
+"""
+
+
+def _pct_caption(prefix: str, value: float | None) -> str:
+    if value is None:
+        return ""
+    return f"{_esc(prefix)} {value:.0f}%"
+
+
+def _graphs_html(payload: GraphPayload) -> str:
+    """Ship graphs: pie + FSRS histograms. Chart.js canvases, not CSS bars."""
+    blob = json.dumps(payload.to_chart_dict(), ensure_ascii=False, separators=(",", ":"))
+    blob = blob.replace("<", "\\u003c")
+    parts: list[str] = [
+        f'<h3>Card counts</h3>',
+        f'<div class="grok-chart-block grok-chart-pie-block" data-renderer="{CHART_RENDERER}">',
+        '<div class="grok-pie-wrap">',
+        f'<canvas id="grok-chart-pie" class="grok-chart" data-chart="pie" '
+        f'data-renderer="{CHART_RENDERER}" width="180" height="180"></canvas>',
+        "</div>",
+        "</div>",
+    ]
+    if not payload.pie:
+        parts.append("<p>(none)</p>")
+
+    def _hist(
+        title: str,
+        canvas_id: str,
+        kind: str,
+        subtitle: str,
+        caption: str,
+        has: bool,
+    ) -> None:
+        if not has:
+            return
+        parts.append(f"<h3>{_esc(title)}</h3>")
+        if subtitle:
+            parts.append(f'<p class="grok-chart-caption">{_esc(subtitle)}</p>')
+        parts.append(
+            f'<div class="grok-chart-block grok-chart-hist-block" data-renderer="{CHART_RENDERER}">'
+            f'<div class="grok-hist-wrap">'
+            f'<canvas id="{canvas_id}" class="grok-chart" data-chart="{kind}" '
+            f'data-renderer="{CHART_RENDERER}" width="320" height="180"></canvas>'
+            f"</div></div>"
+        )
+        if caption:
+            parts.append(f'<p class="grok-chart-caption">{caption}</p>')
+
+    _hist(
+        "Card stability",
+        "grok-chart-stability",
+        "stability",
+        "The delay at which retrievability falls to 90%.",
+        (
+            f"Median stability: {payload.stability_median:.0f}d"
+            if payload.stability_median is not None
+            else ""
+        ),
+        bool(payload.stability),
+    )
+    ret_cap_bits = []
+    if payload.retrievability_avg is not None:
+        ret_cap_bits.append(_pct_caption("Average retrievability:", payload.retrievability_avg))
+    if payload.knowledge_cards is not None:
+        notes = (
+            f" / {payload.knowledge_notes:.0f} notes"
+            if payload.knowledge_notes is not None
+            else ""
+        )
+        ret_cap_bits.append(
+            f"Estimated total knowledge: {payload.knowledge_cards:.0f} cards{notes}"
+        )
+    _hist(
+        "Card retrievability",
+        "grok-chart-retrievability",
+        "retrievability",
+        "The probability of recalling a card today.",
+        "<br>".join(ret_cap_bits),
+        bool(payload.retrievability),
+    )
+    _hist(
+        "Card difficulty",
+        "grok-chart-difficulty",
+        "difficulty",
+        "The higher the difficulty, the slower stability will increase.",
+        _pct_caption("Median difficulty:", payload.difficulty_avg),
+        bool(payload.difficulty),
+    )
+
+    try:
+        js = chartjs_source()
+    except OSError:
+        js = "/* Chart.js missing from addon/web */"
+    parts.append(f'<script type="application/json" id="grok-chart-data">{blob}</script>')
+    parts.append(f'<script id="grok-chartjs">\n{js}\n</script>')
+    parts.append(f'<script id="grok-chart-boot">{_CHART_BOOT}</script>')
+    return "\n".join(parts)
+
+
 def format_lesson_html(lesson) -> str:
     """Lesson section for the Tutor panel. Fronts only after Lesson press."""
     pool = int(getattr(lesson, "pool", 0) or 0)
@@ -801,29 +1019,51 @@ def format_lesson_html(lesson) -> str:
     return "\n".join(parts)
 
 
+def html_without_vendored_js(text: str) -> str:
+    """Drop inlined Chart.js so dumps/tests stay small and leak-checks stay local."""
+    return re.sub(
+        r'<script id="grok-chartjs">[\s\S]*?</script>',
+        '<script id="grok-chartjs">/* vendored Chart.js */</script>',
+        text or "",
+        count=1,
+    )
+
+
 def format_report_html(
-    report: Report, *, dark: bool | None = None, lesson=None
+    report: Report,
+    *,
+    dark: bool | None = None,
+    lesson=None,
+    graphs: GraphPayload | None = None,
 ) -> str:
     """Rich local HTML. Never includes query strings, note fields, or card HTML.
 
     `lesson` is the in-panel Lesson artifact (privacy B: only after Lesson press).
+    Ship graphs are Chart.js canvases (pie + FSRS). Future due SVG is leftover.
     """
     theme = apply_bar_theme(dark=dark)
     signal = has_review_signal(report.clusters)
     mix = tier_mix_counts(report.clusters)
     mix_items = [(name, n, _TIER_COLOR.get(name, "#616161")) for name, n in mix]
-    cards = card_mix_counts(report.clusters)
-    card_items = [
-        (name, n, _MIX_COLOR.get(name, DARK_BARS.fill)) for name, n in cards
-    ]
     horizon = due_horizon_counts(report.clusters)
     due = due_load_bars(report.clusters)
     due_shown = compact_labels(
         [display_cluster_label(lab) or lab for lab, _frac in due]
     )
+    payload = graphs if graphs is not None else fallback_from_report(report)
+    css = report_css_source()
 
     parts = [
-        '<html><body style="font-family: sans-serif; font-size: 13px;">',
+        "<!DOCTYPE html>",
+        '<html><head><meta charset="utf-8">',
+        '<meta name="viewport" content="width=device-width, initial-scale=1">',
+        f'<meta name="grok-chart-renderer" content="{CHART_RENDERER}">',
+        f'<meta name="grok-chartjs-version" content="{CHARTJS_VERSION}">',
+        f'<meta name="grok-graphs-source" content="{_esc(payload.source)}">',
+        f"<style>{css}</style>",
+        "</head>",
+        f'<body class="grok-report" data-renderer="{CHART_RENDERER}" '
+        f'style="font-family: sans-serif; font-size: 13px;">',
         "<h1>Grok Tutor report</h1>",
         _scope_line(report),
     ]
@@ -832,14 +1072,13 @@ def format_report_html(
         parts.append(f"<p>{badges}</p>")
     if report.breakdown == BREAKDOWN_SUBDECK:
         parts.append(_subdeck_details(report.clusters, scope=report.scope or ""))
+    parts.append(_graphs_html(payload))
     parts.extend(
         [
             "<h3>Tier mix</h3>",
             _mix_chart(mix_items, alt="Tier mix", tier_badges=True)
             if mix_items
             else "<p>(none)</p>",
-            "<h3>Card mix</h3>",
-            _mix_chart(card_items, alt="Card mix") if card_items else "<p>(none)</p>",
             "<h3>Future due</h3>",
         ]
     )
@@ -863,11 +1102,10 @@ def format_report_html(
         parts.append("<p>(none)</p>")
 
     parts.append(_section("Strengths", report.strengths, signal=signal))
-    watch = [c for c in report.weaknesses if cluster_tier(c) == "watch"]
-    weak = [c for c in report.weaknesses if cluster_tier(c) == "weak"]
-    other_w = [
-        c for c in report.weaknesses if cluster_tier(c) not in {"watch", "weak"}
-    ]
+    weaknesses = deduped_weaknesses(report)
+    watch = [c for c in weaknesses if cluster_tier(c) == "watch"]
+    weak = [c for c in weaknesses if cluster_tier(c) == "weak"]
+    other_w = [c for c in weaknesses if cluster_tier(c) not in {"watch", "weak"}]
     if watch or weak or other_w:
         parts.append("<h2>Weaknesses</h2>")
         if not signal:
@@ -887,8 +1125,11 @@ def format_report_html(
                 shown_map = _compact_shown(other_w)
                 for c in other_w:
                     parts.append(_cluster_block(c, shown=shown_map.get(c.label)))
+    elif report.weaknesses and not weaknesses:
+        parts.append("<h2>Weaknesses</h2>")
+        parts.append("<p>(listed under Subdecks)</p>")
     else:
-        parts.append(_section("Weaknesses", report.weaknesses, signal=signal))
+        parts.append(_section("Weaknesses", weaknesses, signal=signal))
 
     if lesson is not None:
         parts.append(format_lesson_html(lesson))
@@ -902,12 +1143,12 @@ def format_report_html(
 
     parts.append("</body></html>")
     html_out = "\n".join(parts) + "\n"
-    low = html_out.lower()
-    # Structural tags are ours; refuse accidental field/media markers in the blob.
+    scanned = html_without_vendored_js(html_out)
+    low = scanned.lower()
     for marker in ("flds", "sfld", "notesinfo", "javascript:"):
         if marker in low:
             raise ValueError(f"refusing HTML-ish report marker: {marker}")
-    if html_looks_like_field_leak(html_out):
+    if html_looks_like_field_leak(scanned):
         raise ValueError("refusing HTML-ish report marker: field leak")
     return html_out
 

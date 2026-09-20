@@ -9,6 +9,17 @@ import os
 from pathlib import Path
 
 PROFILE_DIRNAME = "grok_anki_web"
+# Tutor report webview — must not clobber grok.com cookies.
+REPORT_PROFILE_DIRNAME = "grok_anki_report"
+
+
+def _anki2_base(anki_base: str | Path | None = None) -> Path:
+    if anki_base:
+        return Path(anki_base)
+    env = (os.environ.get("ANKI_BASE") or "").strip()
+    if env:
+        return Path(env)
+    return Path.home() / ".local" / "share" / "Anki2"
 
 
 def grok_web_storage_path(anki_base: str | Path | None = None) -> Path:
@@ -17,9 +28,9 @@ def grok_web_storage_path(anki_base: str | Path | None = None) -> Path:
     Desktop prove: this directory must exist after the Grok pane loads, and
     grok.com login must survive an Anki restart (cookies inside this tree only).
     """
-    if anki_base:
-        return Path(anki_base) / PROFILE_DIRNAME
-    env = (os.environ.get("ANKI_BASE") or "").strip()
-    if env:
-        return Path(env) / PROFILE_DIRNAME
-    return Path.home() / ".local" / "share" / "Anki2" / PROFILE_DIRNAME
+    return _anki2_base(anki_base) / PROFILE_DIRNAME
+
+
+def report_web_storage_path(anki_base: str | Path | None = None) -> Path:
+    """Separate persistent profile for the Tutor report webview (not grok_anki_web)."""
+    return _anki2_base(anki_base) / REPORT_PROFILE_DIRNAME

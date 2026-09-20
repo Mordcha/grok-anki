@@ -11,6 +11,7 @@ from .chrome import (
     TIP_DOCK_LEFT,
     TIP_DOCK_RIGHT,
     TOOLS_MENU,
+    TOOLS_MENU_MNEMONIC,
     ordered_insert_index,
 )
 from .dock_chrome import current_side, load_side_from_disk, set_global_dock_side
@@ -45,9 +46,13 @@ def grok_tutor_menu() -> QMenu:
     if _menu is not None:
         return _menu
     menubar = mw.form.menubar
-    menu = QMenu(TOOLS_MENU, menubar)
+    menu = QMenu(TOOLS_MENU_MNEMONIC, menubar)
     menu.setObjectName("grok_anki_tutor_menu")
-    menu.setTitle(TOOLS_MENU)
+    menu.setTitle(TOOLS_MENU_MNEMONIC)
+    try:
+        menu.menuAction().setText(TOOLS_MENU_MNEMONIC)
+    except Exception:
+        pass
     _insert_after_help(menubar, menu)
     _menu = menu
     return menu
@@ -55,9 +60,18 @@ def grok_tutor_menu() -> QMenu:
 
 def menu_dump_lines() -> list[str]:
     """AUTO prove: menubar parent, not Tools."""
+    mnemonic = TOOLS_MENU_MNEMONIC
+    try:
+        if _menu is not None:
+            mnemonic = _menu.menuAction().text() or _menu.title() or TOOLS_MENU_MNEMONIC
+    except Exception:
+        mnemonic = TOOLS_MENU_MNEMONIC
     lines = [
         "menu_objectName=grok_anki_tutor_menu",
         f"menu_title={TOOLS_MENU}",
+        f"menu_title_mnemonic={mnemonic}",
+        f"menu_mnemonic={int('&' in (mnemonic or ''))}",
+        "menu_access_key=G",
     ]
     if _menu is None:
         lines.append("menu_parent=missing")
