@@ -260,6 +260,11 @@ def _consume_beat13_auto_file() -> bool:
             candidates.append(_P(appdata) / "Anki2" / "grok_anki_beat13_auto.flag")
         if home:
             candidates.append(_P(home) / ".local/share/Anki2" / "grok_anki_beat13_auto.flag")
+        # Sibling of addons21 (this file lives in addons21/grok_anki_spike1/)
+        try:
+            candidates.append(_P(__file__).resolve().parents[2] / "grok_anki_beat13_auto.flag")
+        except Exception:
+            pass
         flag = next((c for c in candidates if c.is_file()), None)
         if flag is None:
             return False
