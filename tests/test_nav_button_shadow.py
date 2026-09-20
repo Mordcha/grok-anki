@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import ast
+import os
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -13,7 +14,6 @@ def test_ensure_dock_does_not_shadow_nav_callbacks() -> None:
     assert "btn_back, btn_fwd = make_nav_buttons(body, nav_back, nav_forward)" in src
     assert "title_row.addWidget(btn_back)" in src
     assert "title_row.addWidget(btn_fwd)" in src
-    # The crash pattern must stay gone.
     assert "nav_back, nav_fwd = make_nav_buttons(body, nav_back, nav_forward)" not in src
 
 
@@ -28,8 +28,6 @@ def test_nav_back_forward_are_module_functions() -> None:
 
 
 def test_shadow_assignment_would_raise_unbound_local() -> None:
-    """Document the Python rule that caused the owner crash."""
-
     def nav_back() -> str:
         return "ok"
 
@@ -52,3 +50,21 @@ def test_shadow_assignment_would_raise_unbound_local() -> None:
         return btn_back()
 
     assert fixed() == "ok"
+
+
+def test_beat13_auto_flag_consumer_sets_env(tmp_path, monkeypatch) -> None:
+    from addon import report_panel as rp
+
+    flag = tmp_path / "Anki2" / "grok_anki_beat13_auto.flag"
+    flag.parent.mkdir(parents=True)
+    flag.write_text(
+        "GROK_ANKI_BEAT13_AUTO=1\nGROK_ANKI_BEAT13_DUMP=/tmp/dump.txt\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("APPDATA", str(tmp_path))
+    monkeypatch.delenv("GROK_ANKI_BEAT13_AUTO", raising=False)
+    monkeypatch.delenv("GROK_ANKI_BEAT13_DUMP", raising=False)
+    assert rp._consume_beat13_auto_file() is True
+    assert os.environ.get("GROK_ANKI_BEAT13_AUTO") == "1"
+    assert os.environ.get("GROK_ANKI_BEAT13_DUMP") == "/tmp/dump.txt"
+    assert not flag.exists()

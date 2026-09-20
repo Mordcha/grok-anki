@@ -244,6 +244,43 @@ def _env_first(*names: str) -> str:
     return ""
 
 
+def _consume_beat13_auto_file() -> bool:
+    """Windows Anki launcher may drop env on single-instance handoff.
+    Read+delete %APPDATA%/Anki2/grok_anki_beat13_auto.flag (KEY=VAL lines).
+    """
+    try:
+        import os
+        from pathlib import Path as _P
+
+        appdata = os.environ.get("APPDATA") or ""
+        home = os.environ.get("HOME") or ""
+        candidates = []
+        if appdata:
+            candidates.append(_P(appdata) / "Anki2" / "grok_anki_beat13_auto.flag")
+        if home:
+            candidates.append(_P(home) / ".local/share/Anki2" / "grok_anki_beat13_auto.flag")
+        flag = next((c for c in candidates if c.is_file()), None)
+        if flag is None:
+            return False
+        raw = flag.read_text(encoding="utf-8", errors="replace")
+        try:
+            flag.unlink()
+        except Exception:
+            pass
+        for line in raw.splitlines():
+            line = line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            k, _, v = line.partition("=")
+            k, v = k.strip(), v.strip()
+            if k.startswith("GROK_ANKI_"):
+                os.environ[k] = v
+        os.environ.setdefault("GROK_ANKI_BEAT13_AUTO", "1")
+        return True
+    except Exception:
+        return False
+
+
 def _auto_env() -> bool:
     keys = (
         "GROK_ANKI_BEAT13_AUTO",
@@ -1333,6 +1370,7 @@ def setup() -> None:
     qconnect(deck_action.triggered, lambda _=False: _open_this_deck())
     add_tutor_action(deck_action, MENU_THIS_DECK)
 
+    _consume_beat13_auto_file()
     auto_report = os.environ.get("GROK_ANKI_BEAT2_AUTO") == "1"
     auto_grok = os.environ.get("GROK_ANKI_BEAT3_AUTO") == "1"
     auto_beat4 = os.environ.get("GROK_ANKI_BEAT4_AUTO") == "1"
