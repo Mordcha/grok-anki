@@ -69,7 +69,7 @@ Follow `out/beat13-research.md` exactly. Beat 12 four Ship graphs (pie + FSRS st
 
 ## Desktop prove (Forge on DESKTOP-L6JF65U)
 
-Pending. AUTO:
+Done — see Ship section below. AUTO:
 
 ```sh
 GROK_ANKI_BEAT13_AUTO=1 \
@@ -82,3 +82,20 @@ anki -b "$ANKI_BASE"
 Expect: tabify Report\|Grok North; teal This deck + Collection; graphs then tree; jump ↗️; Lesson `?mode=auto` + clipboard; PDF cards not full-bleed.
 
 ## Ship (Bot). Desktop prove pending Forge.
+
+## Desktop prove (DESKTOP-L6JF65U) — Ship
+
+Date: 2026-09-20 (MDT)
+Commit: **8d39e88** (nav_back hotfix @a000f1f + AUTO flag @1392e8c+)
+Version: **0.14.0-beat13**
+
+| Check | Result |
+|---|---|
+| UnboundLocalError nav_back | **GONE** — `btn_back`/`btn_fwd` locals; nav buttons in dump |
+| Dock proof | `out/beat13-dock-proof.png` (from Documents/GrokTutor/beat13-prove) |
+| Dump | `out/beat13-dump.txt` — chartjs 4.4.8, printToPdf, menubar Grok Tutor |
+| PDF export | printToPdf present under beat13-prove/export/ |
+| Pie/FSRS graph crops | present (beat12-*.png names from shared dump helper) |
+| No collection note writes | held |
+
+Launch notes: Windows Anki launcher drops env on single-instance; prove uses `%APPDATA%\Anki2\grok_anki_beat13_auto.flag` + `cmd /c` bat only (never ShellExecute on `&`-chained paths).

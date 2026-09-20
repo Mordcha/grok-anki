@@ -1,0 +1,372 @@
+version=0.14.0-beat13
+mode=collection
+dock_side=right
+min_width=128
+dock_min_const=128
+tools_menu=Grok Tutor
+chart_renderer=chartjs
+chartjs_version=4.4.8
+graphs_source=backend.graphs
+pdf_path=C:\Users\dalli\Documents\GrokTutor\beat13-prove\export\grok-tutor-report-20260920-123958.pdf
+pdf_method=printToPdf
+status_flash=0
+status_widget=0
+web_profile=C:\Users\dalli\AppData\Roaming\Anki2\grok_anki_web
+report_profile=C:\Users\dalli\AppData\Roaming\Anki2\grok_anki_report
+menu_objectName=grok_anki_tutor_menu
+menu_title=Grok Tutor
+menu_title_mnemonic=&Grok Tutor
+menu_mnemonic=1
+menu_access_key=G
+menu_parent=menubar
+menu_parent_class=QMenuBar
+menu_under_tools=0
+menu_under_menubar=1
+dock_title=Report
+floating=0
+dock_width=620
+mw_width=1280
+dock_pct=48.4
+narrow_ok=0
+grok_dock_width=128
+grok_dock_min=128
+btn	grok_anki_nav_back	←	Previous deck	visible=1
+btn	grok_anki_nav_forward	→	Next deck	visible=1
+btn	grok_anki_open_grok	Grok	Open or focus the Grok pane (embed) with the sanitized prompt. Does not open a system browser. Aggregates only — no card text.	visible=1
+btn	grok_anki_refresh	Refresh	Rebuild the report from the collection (deck overview or while this dock is open). Shows a quiet refresh time in the report, even if nothing changed.	visible=1
+btn	grok_anki_export	Export	Save a PDF of the report with graphs, plus markdown/JSON sidecars, then open that folder. Includes a Lesson PDF when a lesson is in memory. Asks where to save each time.	visible=1
+btn	grok_anki_collection	Collection	Whole collection, scheduling aggregates only. Med:: schema groups when those tags exist; otherwise deck/subdeck path. Capped sample (not a Browser field dump).	visible=1
+btn	grok_anki_this_deck	This deck	Current deck including subdecks (deck:"Name" / deck:"Name::*"). Breakdown by subdeck when children exist. Scheduling stats only.	visible=1
+btn	grok_anki_lesson	Lesson	Study lesson for weak/watch cards in the current report (This deck or Collection). Copies sanitized fronts and opens grok.com — paste with Ctrl+V. Not a full dump.	visible=1
+btn	grok_anki_put_back	Put back	Re-attach this pane to the Anki window.	visible=0
+--- html ---
+<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="grok-chart-renderer" content="chartjs">
+<meta name="grok-chartjs-version" content="4.4.8">
+<meta name="grok-graphs-source" content="backend.graphs">
+<style>/* Grok Tutor report — Anki night. Loaded with Chart.js; also inlined for printToPdf. */
+:root {
+  --canvas: #2c2c2c;
+  --canvas-overlay: #3a3a3a;
+  --fg: #e8e8e8;
+  --fg-subtle: #c0c0c0;
+  --border: #555555;
+  --grid: rgba(255, 255, 255, 0.08);
+}
+html {
+  scrollbar-width: thin;
+  scrollbar-color: #5a5a5a #2c2c2c;
+}
+html, body {
+  background: var(--canvas);
+  color: var(--fg);
+  font-family: sans-serif;
+  font-size: 13px;
+  margin: 0;
+  padding: 0;
+}
+body.grok-report {
+  padding: 8px 10px 16px;
+  max-width: 800px;
+}
+h1 { font-size: 14px; margin: 0 0 8px; font-weight: normal; color: var(--fg-subtle); }
+h2 { font-size: 15px; margin: 16px 0 8px; border-bottom: 1px solid var(--border); padding-bottom: 4px; }
+h2.grok-deck-title {
+  font-size: 17px;
+  margin: 0 0 2px;
+  border-bottom: none;
+  padding-bottom: 0;
+}
+p.grok-deck-sub {
+  color: var(--fg-subtle);
+  font-size: 12px;
+  margin: 0 0 8px;
+}
+p.grok-refresh {
+  color: var(--fg-subtle);
+  font-size: 11px;
+  margin: 0 0 12px;
+}
+h3 { font-size: 13px; margin: 12px 0 6px; }
+p, td, li, summary { font-size: 13px; }
+.grok-chart-block { margin: 0 0 12px; }
+.grok-chart-card { margin: 0 auto 12px; }
+.grok-chart-caption {
+  color: var(--fg-subtle);
+  font-size: 11px;
+  text-align: center;
+  margin: 4px 0 8px;
+}
+.grok-pie-wrap {
+  width: 180px;
+  max-width: 180px;
+  height: 180px;
+  margin: 0 auto 4px;
+}
+.grok-hist-wrap {
+  max-width: 420px;
+  height: 180px;
+  margin: 0 auto;
+  overflow: hidden;
+}
+.grok-chart-card-hist { max-width: 420px; }
+canvas { display: block; max-width: 100%; }
+
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: #2c2c2c; }
+::-webkit-scrollbar-thumb {
+  background: #5a5a5a;
+  border-radius: 8px;
+  border: 2px solid #2c2c2c;
+}
+::-webkit-scrollbar-thumb:hover { background: #6e6e6e; }
+
+.grok-tree { margin: 12px 0; }
+.grok-tree-grid {
+  display: grid;
+  gap: 10px 12px;
+  grid-template-columns: 1fr;
+}
+@media (min-width: 420px) {
+  .grok-tree-grid { grid-template-columns: 1fr 1fr; }
+}
+@media (min-width: 640px) {
+  .grok-tree-grid { grid-template-columns: 1fr 1fr 1fr; }
+}
+.grok-node {
+  background: var(--canvas-overlay);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 4px 8px 6px;
+}
+.grok-summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.grok-summary-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.grok-ds {
+  color: var(--fg-subtle);
+  font-size: 12px;
+  flex-shrink: 0;
+}
+.grok-jump {
+  text-decoration: none;
+  flex-shrink: 0;
+  font-size: 13px;
+}
+.grok-node-body { margin-top: 8px; }
+.grok-children {
+  margin: 8px 0 0 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+@media (max-width: 360px) {
+  .grok-pie-wrap { width: 140px; height: 140px; max-width: 140px; }
+  .grok-hist-wrap { height: 160px; }
+}
+@media print {
+  body.grok-report { padding: 12px 16px; width: 760px; max-width: 760px; }
+  .grok-pie-wrap { width: 220px; height: 220px; max-width: 220px; }
+  .grok-hist-wrap { max-width: 480px; height: 200px; }
+  .grok-chart-card-hist { max-width: 480px; }
+  ::-webkit-scrollbar { display: none; }
+}
+</style>
+</head>
+<body class="grok-report" data-renderer="chartjs" style="font-family: sans-serif; font-size: 13px;">
+<h2 class="grok-deck-title">Collection</h2>
+<p class="grok-deck-sub">Sampled up to 1500 cards (hardest first) for speed — not every card in the collection.</p>
+<p class="grok-refresh">Refreshed 12:39:58</p>
+<p><table class="grok-badge grok-badge-weak" cellspacing="0" cellpadding="3" style="white-space:nowrap;"><tr><td bgcolor="#c62828" style="white-space:nowrap;"><font color="#ffffff"><b>weak</b></font></td></tr></table> 31</p>
+<h3>Card counts</h3>
+<div class="grok-chart-block grok-chart-card grok-chart-pie-block" data-renderer="chartjs">
+<div class="grok-pie-wrap">
+<canvas id="grok-chart-pie" class="grok-chart" data-chart="pie" data-renderer="chartjs" width="180" height="180"></canvas>
+</div>
+</div>
+<h3>Card stability</h3>
+<p class="grok-chart-caption">The delay at which retrievability falls to 90%.</p>
+<div class="grok-chart-block grok-chart-card grok-chart-card-hist grok-chart-hist-block" data-renderer="chartjs"><div class="grok-hist-wrap"><canvas id="grok-chart-stability" class="grok-chart" data-chart="stability" data-renderer="chartjs" width="320" height="180"></canvas></div></div>
+<p class="grok-chart-caption">Median stability: 24d</p>
+<h3>Card retrievability</h3>
+<p class="grok-chart-caption">The probability of recalling a card today.</p>
+<div class="grok-chart-block grok-chart-card grok-chart-card-hist grok-chart-hist-block" data-renderer="chartjs"><div class="grok-hist-wrap"><canvas id="grok-chart-retrievability" class="grok-chart" data-chart="retrievability" data-renderer="chartjs" width="320" height="180"></canvas></div></div>
+<p class="grok-chart-caption">Average retrievability: 51%<br>Estimated total knowledge: 7563 cards / 4702 notes</p>
+<h3>Card difficulty</h3>
+<p class="grok-chart-caption">The higher the difficulty, the slower stability will increase.</p>
+<div class="grok-chart-block grok-chart-card grok-chart-card-hist grok-chart-hist-block" data-renderer="chartjs"><div class="grok-hist-wrap"><canvas id="grok-chart-difficulty" class="grok-chart" data-chart="difficulty" data-renderer="chartjs" width="320" height="180"></canvas></div></div>
+<p class="grok-chart-caption">Median difficulty: 45%</p>
+<h3>Tier mix</h3>
+<div class="grok-chart-block grok-chart-card grok-chart-pie-block" data-renderer="chartjs"><div class="grok-pie-wrap"><canvas id="grok-chart-tier" class="grok-chart" data-chart="tier" data-renderer="chartjs" width="180" height="180"></canvas></div></div>
+<h3>Future due</h3>
+<div class="grok-chart-block grok-chart-card grok-chart-card-hist grok-chart-hist-block" data-renderer="chartjs"><div class="grok-hist-wrap"><canvas id="grok-chart-future" class="grok-chart" data-chart="future" data-renderer="chartjs" width="320" height="180"></canvas></div></div>
+<h3>Due soon by tags</h3>
+<div class="grok-chart-block grok-chart-card grok-chart-card-hist" data-renderer="chartjs"><div class="grok-hist-wrap" style="height:220px;"><canvas id="grok-chart-due-soon" class="grok-chart" data-chart="due-soon" data-renderer="chartjs" width="320" height="220"></canvas></div></div>
+<script type="application/json" id="grok-chart-data">{"source":"backend.graphs","fsrs":true,"chartjs_version":"4.4.8","pie":{"labels":["New","Learn","Relearn","Young","Mature","Suspended"],"data":[157065,81,55,3518,3949,3],"colors":["#6baed6","#fd8d3c","#fb6a4a","#74c476","#31a354","#FFDC41"]},"stability":{"labels":["0d","1–2d","3–6d","7–13d","14–20d","21–29d","30–44d","45–59d","60–89d","90–119d","120–179d","180–269d","270–364d","1–1y","2y+"],"data":[2411,1614,1359,1192,665,462,1230,424,582,984,572,913,926,882,599]},"retrievability":{"labels":["0%","5%","10%","15%","20%","25%","30%","35%","40%","45%","50%","55%","60%","65%","70%","75%","80%","85%","90%","95%"],"data":[49,304,532,936,994,945,1277,1203,1690,873,695,460,488,424,231,91,165,798,1133,1527],"colors":["#b00a26","#c62026","#da372a","#e75337","#f46e43","#f88b51","#fca95e","#fdc070","#fdd783","#f3e48b","#e3ea8b","#d0eb85","#b9e176","#a1d669","#84ca66","#67bd63","#45ad5a","#239c52","#118847","#05723c"],"average":51.05048751831055,"knowledge_cards":7563.1298828125,"knowledge_notes":4702.1708984375},"difficulty":{"labels":["0%","5%","10%","15%","20%","25%","30%","35%","40%","45%","50%","55%","60%","65%","70%","75%","80%","85%","90%","95%"],"data":[4656,20,96,747,326,87,340,233,869,207,504,1040,400,495,636,582,763,927,629,1258],"colors":["#05723c","#118847","#239c52","#45ad5a","#67bd63","#84ca66","#a1d669","#b9e176","#d0eb85","#e3ea8b","#f3e48b","#fdd783","#fdc070","#fca95e","#f88b51","#f46e43","#e75337","#da372a","#c62026","#b00a26"],"average":45.26666259765625},"tier_mix":{"labels":["weak"],"data":[31],"colors":["#c62828"]},"future_due":{"labels":["Overdue","Today","1–7d","8–30d","Later"],"data":[5019,16,87,251,2230],"colors":["#c62828","#ef6c00","#c9a227","#5c9ce6","#616161"]},"due_soon":{"labels":["Cardiovascular::ValvularDisease","Gastrointestinal::IntestinalDisorders","Hematologic::Transfusion","Musculoskeletal::FracturesAndTrauma","Musculoskeletal::SoftTissue","Reproductive::Obstetrics","Med::IR::Anat&Phys","Med::IR::Terminology","Med::TOP200","UG::Africa"],"data":[100.0,100.0,100.0,100.0,100.0,100.0,100.0,100.0,100.0,100.0]}}</script>
+<script id="grok-chartjs">/* vendored Chart.js */</script>
+<script id="grok-chart-boot">
+(function () {
+  if (typeof Chart === "undefined") { return; }
+  var el = document.getElementById("grok-chart-data");
+  if (!el) { return; }
+  var data;
+  try { data = JSON.parse(el.textContent || "{}"); } catch (e) { return; }
+  Chart.defaults.color = "#e8e8e8";
+  Chart.defaults.font.family = "sans-serif";
+  Chart.defaults.font.size = 11;
+  Chart.defaults.borderColor = "rgba(255,255,255,0.12)";
+  Chart.defaults.animation = false;
+  var pie = data.pie || {};
+  var pieCanvas = document.getElementById("grok-chart-pie");
+  if (pieCanvas && pie.data && pie.data.length) {
+    new Chart(pieCanvas, {
+      type: "pie",
+      data: {
+        labels: pie.labels,
+        datasets: [{ data: pie.data, backgroundColor: pie.colors, borderWidth: 0 }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        animation: false,
+        resizeDelay: 50,
+        plugins: {
+          legend: {
+            position: "bottom",
+            labels: { color: "#e8e8e8", font: { size: 11 }, boxWidth: 10, padding: 6 }
+          }
+        }
+      }
+    });
+  }
+  var tier = data.tier_mix || {};
+  var tierCanvas = document.getElementById("grok-chart-tier");
+  if (tierCanvas && tier.data && tier.data.length) {
+    new Chart(tierCanvas, {
+      type: "doughnut",
+      data: {
+        labels: tier.labels,
+        datasets: [{ data: tier.data, backgroundColor: tier.colors, borderWidth: 0 }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        animation: false,
+        resizeDelay: 50,
+        plugins: {
+          legend: {
+            position: "bottom",
+            labels: { color: "#e8e8e8", font: { size: 11 }, boxWidth: 10, padding: 6 }
+          }
+        }
+      }
+    });
+  }
+  function hist(id, spec, fallbackColor, tickLimit) {
+    var c = document.getElementById(id);
+    if (!c || !spec || !spec.data || !spec.data.length) { return; }
+    var bg = spec.colors && spec.colors.length ? spec.colors : (fallbackColor || "#6baed6");
+    var maxTicks = tickLimit || 6;
+    new Chart(c, {
+      type: "bar",
+      data: {
+        labels: spec.labels,
+        datasets: [{
+          data: spec.data,
+          backgroundColor: bg,
+          borderWidth: 0,
+          barPercentage: 0.92,
+          categoryPercentage: 0.96
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        animation: false,
+        resizeDelay: 50,
+        plugins: { legend: { display: false } },
+        scales: {
+          x: {
+            ticks: { color: "#c0c0c0", font: { size: 11 }, maxRotation: 0, autoSkip: true, maxTicksLimit: maxTicks },
+            grid: { color: "rgba(255,255,255,0.08)" },
+            border: { color: "#888888" }
+          },
+          y: {
+            beginAtZero: true,
+            ticks: { color: "#c0c0c0", font: { size: 11 }, precision: 0 },
+            grid: { color: "rgba(255,255,255,0.08)" },
+            border: { color: "#888888" }
+          }
+        }
+      }
+    });
+  }
+  hist("grok-chart-stability", data.stability, "#6baed6", 6);
+  hist("grok-chart-retrievability", data.retrievability, "#74c476", 6);
+  hist("grok-chart-difficulty", data.difficulty, "#fb6a4a", 6);
+  hist("grok-chart-future", data.future_due, "#5c9ce6", 5);
+  var soon = data.due_soon || {};
+  var soonCanvas = document.getElementById("grok-chart-due-soon");
+  if (soonCanvas && soon.data && soon.data.length) {
+    new Chart(soonCanvas, {
+      type: "bar",
+      data: {
+        labels: soon.labels,
+        datasets: [{ data: soon.data, backgroundColor: "#5c9ce6", borderWidth: 0 }]
+      },
+      options: {
+        indexAxis: "y",
+        responsive: true,
+        maintainAspectRatio: false,
+        animation: false,
+        resizeDelay: 50,
+        plugins: { legend: { display: false } },
+        scales: {
+          x: {
+            beginAtZero: true,
+            ticks: { color: "#c0c0c0", font: { size: 11 }, precision: 0, maxTicksLimit: 6 },
+            grid: { color: "rgba(255,255,255,0.08)" },
+            border: { color: "#888888" }
+          },
+          y: {
+            ticks: { color: "#c0c0c0", font: { size: 11 } },
+            grid: { color: "rgba(255,255,255,0.08)" },
+            border: { color: "#888888" }
+          }
+        }
+      }
+    });
+  }
+  window.GROK_CHARTS_READY = true;
+  window.GROK_CHART_RENDERER = "chartjs";
+  window.GROK_GRAPHS_SOURCE = data.source || "";
+  window.grokDumpCharts = function () {
+    var ids = [
+      "grok-chart-pie", "grok-chart-stability", "grok-chart-retrievability",
+      "grok-chart-difficulty", "grok-chart-tier", "grok-chart-future",
+      "grok-chart-due-soon"
+    ];
+    var out = {};
+    ids.forEach(function (id) {
+      var c = document.getElementById(id);
+      out[id] = (c && c.toDataURL) ? c.toDataURL("image/png") : "";
+    });
+    return JSON.stringify(out);
+  };
+})();
+</script>
+<section class="grok-tree"><div class="grok-tree-grid"><details class="grok-node"><summary class="grok-summary"><span class="grok-summary-name">linguistics<wbr>::japanese</span><table class="grok-badge grok-badge-weak" cellspacing="0" cellpadding="3" style="white-space:nowrap;"><tr><td bgcolor="#c62828" style="white-space:nowrap;"><font color="#ffffff"><b>weak</b></font></td></tr></table><span class="grok-ds">D 9.8</span><span class="grok-ds">S 0.1d</span></summary><div class="grok-node-body"><table class="grok-badge grok-badge-weak" cellspacing="0" cellpadding="3" style="white-space:nowrap;"><tr><td bgcolor="#c62828" style="white-space:nowrap;"><font color="#ffffff"><b>weak</b></font></td></tr></table><table width="100%" cellspacing="0" cellpadding="3"><tr><td>Cards</td><td align="right">3</td></tr><tr><td>Average ease</td><td align="right">130</td></tr><tr><td>Lapses</td><td align="right">1.00</td></tr><tr><td>Interval</td><td align="right">1d</td></tr><tr><td>Due soon</td><td align="right">100%</td></tr><tr><td>Overdue</td><td align="right">100%</td></tr><tr><td>Difficulty</td><td align="right">9.81</td></tr><tr><td>Stability</td><td align="right">0.1d</td></tr></table></div></details><details class="grok-node"><summary class="grok-summary"><span class="grok-summary-name">linguistics<wbr>::japanese<wbr>::common</span><table class="grok-badge grok-badge-weak" cellspacing="0" cellpadding="3" style="white-space:nowrap;"><tr><td bgcolor="#c62828" style="white-space:nowrap;"><font color="#ffffff"><b>weak</b></font></td></tr></table><span class="grok-ds">D 9.9</span><span class="grok-ds">S 2.4d</span></summary><div class="grok-node-body"><table class="grok-badge grok-badge-weak" cellspacing="0" cellpadding="3" style="white-space:nowrap;"><tr><td bgcolor="#c62828" style="white-space:nowrap;"><font color="#ffffff"><b>weak</b></font></td></tr></table><table width="100%" cellspacing="0" cellpadding="3"><tr><td>Cards</td><td align="right">1070</td></tr><tr><td>Average ease</td><td align="right">135</td></tr><tr><td>Lapses</td><td align="right">7.34</td></tr><tr><td>Interval</td><td align="right">3d</td></tr><tr><td>Due soon</td><td align="right">100%</td></tr><tr><td>Overdue</td><td align="right">100%</td></tr><tr><td>Difficulty</td><td align="right">9.92</td></tr><tr><td>Stability</td><td align="right">2.4d</td></tr></table></div></details><details class="grok-node"><summary class="grok-summary"><span class="grok-summary-name">linguistics<wbr>::japanese<wbr>::counter</span><table class="grok-badge grok-badge-weak" cellspacing="0" cellpadding="3" style="white-space:nowrap;"><tr><td bgcolor="#c62828" style="white-space:nowrap;"><font color="#ffffff"><b>weak</b></font></td></tr></table><span class="grok-ds">D 9.6</span><span class="grok-ds">S 23.0d</span></summary><div class="grok-node-body"><table class="grok-badge grok-badge-weak" cellspacing="0" cellpadding="3" style="white-space:nowrap;"><tr><td bgcolor="#c62828" style="white-space:nowrap;"><font color="#ffffff"><b>weak</b></font></td></tr></table><table width="100%" cellspacing="0" cellpadding="3"><tr><td>Cards</td><td align="right">25</td></tr><tr><td>Average ease</td><td align="right">186</td></tr><tr><td>Lapses</td><td align="right">3.00</td></tr><tr><td>Interval</td><td align="right">25d</td></tr><tr><td>Due soon</td><td align="right">100%</td></tr><tr><td>Overdue</td><td align="right">76%</td></tr><tr><td>Difficulty</td><td align="right">9.57</td></tr><tr><td>Stability</td><td align="right">23.0d</td></tr></table></div></details><details class="grok-node"><summary class="grok-summary"><span class="grok-summary-name">linguistics<wbr>::japanese<wbr>::JPwork</span><table class="grok-badge grok-badge-weak" cellspacing="0" cellpadding="3" style="white-space:nowrap;"><tr><td bgcolor="#c62828" style="white-space:nowrap;"><font color="#ffffff"><b>weak</b></font></td></tr></table><span class="grok-ds">D 8.8</span><span class="grok-ds">S 0.2d</span></summary><div class="grok-node-body"><table class="grok-badge grok-badge-weak" cellspacing="0" cellpadding="3" style="white-space:nowrap;"><tr><td bgcolor="#c62828" style="white-space:nowrap;"><font color="#ffffff"><b>weak</b></font></td></tr></table><table width="100%" cellspacing="0" cellpadding="3"><tr><td>Cards</td><td align="right">1</td></tr><tr><td>Average ease</td><td align="right">230</td></tr><tr><td>Lapses</td><td align="right">1.00</td></tr><tr><td>Interval</td><td align="right">1d</td></tr><tr><td>Due soon</td><td align="right">100%</td></tr><tr><td>Overdue</td><td align="right">100%</td></tr><tr><td>Difficulty</td><td align="right">8.78</td></tr><tr><td>Stability</td><td align="right">0.2d</td></tr></table></div></details><details class="grok-node"><summary class="grok-summary"><span class="grok-summary-name">linguistics<wbr>::japanese<wbr>::vocabularyN#</span><table class="grok-badge grok-badge-weak" cellspacing="0" cellpadding="3" style="white-space:nowrap;"><tr><td bgcolor="#c62828" style="white-space:nowrap;"><font color="#ffffff"><b>weak</b></font></td></tr></table><span class="grok-ds">D 9.6</span><span class="grok-ds">S 7.1d</span></summary><div class="grok-node-body"><table class="grok-badge grok-badge-weak" cellspacing="0" cellpadding="3" style="white-space:nowrap;"><tr><td bgcolor="#c62828" style="white-space:nowrap;"><font color="#ffffff"><b>weak</b></font></td></tr></table><table width="100%" cellspacing="0" cellpadding="3"><tr><td>Cards</td><td align="right">24</td></tr><tr><td>Average ease</td><td align="right">200</td></tr><tr><td>Lapses</td><td align="right">2.50</td></tr><tr><td>Interval</td><td align="right">9d</td></tr><tr><td>Due soon</td><td align="right">100%</td></tr><tr><td>Overdue</td><td align="right">88%</td></tr><tr><td>Difficulty</td><td align="right">9.62</td></tr><tr><td>Stability</td><td align="right">7.1d</td></tr></table></div></details><details class="grok-node"><summary class="grok-summary"><span class="grok-summary-name">linguistics<wbr>::japanese<wbr>::尊敬語</span><table class="grok-badge grok-badge-weak" cellspacing="0" cellpadding="3" style="white-space:nowrap;"><tr><td bgcolor="#c62828" style="white-space:nowrap;"><font color="#ffffff"><b>weak</b></font></td></tr></table><span class="grok-ds">D 9.0</span><span class="grok-ds">S 3.1d</span></summary><div class="grok-node-body"><table class="grok-badge grok-badge-weak" cellspacing="0" cellpadding="3" style="white-space:nowrap;"><tr><td bgcolor="#c62828" style="white-space:nowrap;"><font color="#ffffff"><b>weak</b></font></td></tr></table><table width="100%" cellspacing="0" cellpadding="3"><tr><td>Cards</td><td align="right">3</td></tr><tr><td>Average ease</td><td align="right">225</td></tr><tr><td>Lapses</td><td align="right">1.00</td></tr><tr><td>Interval</td><td align="right">4d</td></tr><tr><td>Due soon</td><td align="right">100%</td></tr><tr><td>Overdue</td><td align="right">100%</td></tr><tr><td>Difficulty</td><td align="right">9.01</td></tr><tr><td>Stability</td><td align="right">3.1d</td></tr></table></div></details><details class="grok-node"><summary class="grok-summary"><span class="grok-summary-name">linguistics<wbr>::japanese<wbr>::謙譲語</span><table class="grok-badge grok-badge-weak" cellspacing="0" cellpadding="3" style="white-space:nowrap;"><tr><td bgcolor="#c62828" style="white-space:nowrap;"><font color="#ffffff"><b>weak</b></font></td></tr></table><span class="grok-ds">D 9.7</span><span class="grok-ds">S 1.9d</span></summary><div class="grok-node-body"><table class="grok-badge grok-badge-weak" cellspacing="0" cellpadding="3" style="white-space:nowrap;"><tr><td bgcolor="#c62828" style="white-space:nowrap;"><font color="#ffffff"><b>weak</b></font></td></tr></table><table width="100%" cellspacing="0" cellpadding="3"><tr><td>Cards</td><td align="right">2</td></tr><tr><td>Average ease</td><td align="right">218</td></tr><tr><td>Lapses</td><td align="right">2.00</td></tr><tr><td>Interval</td><td align="right">2d</td></tr><tr><td>Due soon</td><td align="right">100%</td></tr><tr><td>Overdue</td><td align="right">100%</td></tr><tr><td>Difficulty</td><td align="right">9.71</td></tr><tr><td>Stability</td><td align="right">1.9d</td></tr></table></div></details><details class="grok-node"><summary class="grok-summary"><span class="grok-summary-name"><span title="Med::Endeavor::Cardiovascular::PericardialDisease">Cardiovascular<wbr>::PericardialDisease</span></span><table class="grok-badge grok-badge-weak" cellspacing="0" cellpadding="3" style="white-space:nowrap;"><tr><td bgcolor="#c62828" style="white-space:nowrap;"><font color="#ffffff"><b>weak</b></font></td></tr></table><span class="grok-ds">D 8.5</span><span class="grok-ds">S 1.0d</span></summary><div class="grok-node-body"><table class="grok-badge grok-badge-weak" cellspacing="0" cellpadding="3" style="white-space:nowrap;"><tr><td bgcolor="#c62828" style="white-space:nowrap;"><font color="#ffffff"><b>weak</b></font></td></tr></table><table width="100%" cellspacing="0" cellpadding="3"><tr><td>Cards</td><td align="right">1</td></tr><tr><td>Average ease</td><td align="right">130</td></tr><tr><td>Lapses</td><td align="right">1.00</td></tr><tr><td>Interval</td><td align="right">1d</td></tr><tr><td>Due soon</td><td align="right">100%</td></tr><tr><td>Difficulty</td><td align="right">8.51</td></tr><tr><td>Stability</td><td align="right">1.0d</td></tr></table></div></details><details class="grok-node"><summary class="grok-summary"><span class="grok-summary-name"><span title="Med::Endeavor::Cardiovascular::ValvularDisease">Cardiovascular<wbr>::ValvularDisease</span></span><table class="grok-badge grok-badge-weak" cellspacing="0" cellpadding="3" style="white-space:nowrap;"><tr><td bgcolor="#c62828" style="white-space:nowrap;"><font color="#ffffff"><b>weak</b></font></td></tr></table><span class="grok-ds">D 6.8</span><span class="grok-ds">S 3.9d</span></summary><div class="grok-node-body"><table class="grok-badge grok-badge-weak" cellspacing="0" cellpadding="3" style="white-space:nowrap;"><tr><td bgcolor="#c62828" style="white-space:nowrap;"><font color="#ffffff"><b>weak</b></font></td></tr></table><table width="100%" cellspacing="0" cellpadding="3"><tr><td>Cards</td><td align="right">1</td></tr><tr><td>Average ease</td><td align="right">130</td></tr><tr><td>Lapses</td><td align="right">1.00</td></tr><tr><td>Interval</td><td align="right">4d</td></tr><tr><td>Due soon</td><td align="right">100%</td></tr><tr><td>Overdue</td><td align="right">100%</td></tr><tr><td>Difficulty</td><td align="right">6.82</td></tr><tr><td>Stability</td><td align="right">3.9d</td></tr></table></div></details><details class="grok-node"><summary class="grok-summary"><span class="grok-summary-name"><span title="Med::Endeavor::Gastrointestinal::IntestinalDisorders">Gastrointestinal<wbr>::IntestinalDisorders</span></span><table class="grok-badge grok-badge-weak" cellspacing="0" cellpadding="3" style="white-space:nowrap;"><tr><td bgcolor="#c62828" style="white-space:nowrap;"><font color="#ffffff"><b>weak</b></font></td></tr></table><span class="grok-ds">D 8.0</span><span class="grok-ds">S 2.4d</span></summary><div class="grok-node-body"><table class="grok-badge grok-badge-weak" cellspacing="0" cellpadding="3" style="white-space:nowrap;"><tr><td bgcolor="#c62828" style="white-space:nowrap;"><font color="#ffffff"><b>weak</b></font></td></tr></table><table width="100%" cellspacing="0" cellpadding="3"><tr><td>Cards</td><td align="right">1</td></tr><tr><td>Average ease</td><td align="right">130</td></tr><tr><td>Lapses</td><td align="right">1.00</td></tr><tr><td>Interval</td><td align="right">2d</td></tr><tr><td>Due soon</td><td align="right">100%</td></tr><tr><td>Overdue</td><td align="right">100%</td></tr><tr><td>Difficulty</td><td align="right">7.98</td></tr><tr><td>Stability</td><td align="right">2.4d</td></tr></table></div></details><details class="grok-node"><summary class="grok-summary"><span class="grok-summary-name"><span title="Med::Endeavor::Hematologic::Transfusion">Hematologic<wbr>::Transfusion</span></span><table class="grok-badge grok-badge-weak" cellspacing="0" cellpadding="3" style="white-space:nowrap;"><tr><td bgcolor="#c62828" style="white-space:nowrap;"><font color="#ffffff"><b>weak</b></font></td></tr></table><span class="grok-ds">D 8.3</span><span class="grok-ds">S 1.8d</span></summary><div class="grok-node-body"><table class="grok-badge grok-badge-weak" cellspacing="0" cellpadding="3" style="white-space:nowrap;"><tr><td bgcolor="#c62828" style="white-space:nowrap;"><font color="#ffffff"><b>weak</b></font></td></tr></table><table width="100%" cellspacing="0" cellpadding="3"><tr><td>Cards</td><td align="right">1</td></tr><tr><td>Average ease</td><td align="right">130</td></tr><tr><td>Lapses</td><td align="right">1.00</td></tr><tr><td>Interval</td><td align="right">2d</td></tr><tr><td>Due soon</td><td align="right">100%</td></tr><tr><td>Overdue</td><td align="right">100%</td></tr><tr><td>Difficulty</td><td align="right">8.28</td></tr><tr><td>Stability</td><td align="right">1.8d</td></tr></table></div></details><details class="grok-node"><summary class="grok-summary"><span class="grok-summary-name"><span title="Med::Endeavor::Musculoskeletal::FracturesAndTrauma">Musculoskeletal<wbr>::FracturesAndTrauma</span></span><table class="grok-badge grok-badge-weak" cellspacing="0" cellpadding="3" style="white-space:nowrap;"><tr><td bgcolor="#c62828" style="white-space:nowrap;"><font color="#ffffff"><b>weak</b></font></td></tr></table><span class="grok-ds">D 8.1</span><span class="grok-ds">S 3.3d</span></summary><div class="grok-node-body"><table class="grok-badge grok-badge-weak" cellspacing="0" cellpadding="3" style="white-space:nowrap;"><tr><td bgcolor="#c62828" style="white-space:nowrap;"><font color="#ffffff"><b>weak</b></font></td></tr></table><table width="100%" cellspacing="0" cellpadding="3"><tr><td>Cards</td><td align="right">1</td></tr><tr><td>Average ease</td><td align="right">130</td></tr><tr><td>Lapses</td><td align="right">1.00</td></tr><tr><td>Interval</td><td align="right">3d</td></tr><tr><td>Due soon</td><td align="right">100%</td></tr><tr><td>Overdue</td><td align="right">100%</td></tr><tr><td>Difficulty</td><td align="right">8.06</td></tr><tr><td>Stability</td><td align="right">3.3d</td></tr></table></div></details><details class="grok-node"><summary class="grok-summary"><span class="grok-summary-name"><span title="Med::Endeavor::Musculoskeletal::SoftTissue">Musculoskeletal<wbr>::SoftTissue</span></span><table class="grok-badge grok-badge-weak" cellspacing="0" cellpadding="3" style="white-space:nowrap;"><tr><td bgcolor="#c62828" style="white-space:nowrap;"><font color="#ffffff"><b>weak</b></font></td></tr></table><span class="grok-ds">D 8.2</span><span class="grok-ds">S 5.8d</span></summary><div class="grok-node-body"><table class="grok-badge grok-badge-weak" cellspacing="0" cellpadding="3" style="white-space:nowrap;"><tr><td bgcolor="#c62828" style="white-space:nowrap;"><font color="#ffffff"><b>weak</b></font></td></tr></table><table width="100%" cellspacing="0" cellpadding="3"><tr><td>Cards</td><td align="right">1</td></tr><tr><td>Average ease</td><td align="right">130</td></tr><tr><td>Lapses</td><td align="right">1.00</td></tr><tr><td>Interval</td><td align="right">6d</td></tr><tr><td>Due soon</td><td align="right">100%</td></tr><tr><td>Overdue</td><td align="right">100%</td></tr><tr><td>Difficulty</td><td align="right">8.18</td></tr><tr><td>Stability</td><td align="right">5.8d</td></tr></table></div></details><details class="grok-node"><summary class="grok-summary"><span class="grok-summary-name"><span title="Med::Endeavor::Psychiatry">Psychiatry</span></span><table class="grok-badge grok-badge-weak" cellspacing="0" cellpadding="3" style="white-space:nowrap;"><tr><td bgcolor="#c62828" style="white-space:nowrap;"><font color="#ffffff"><b>weak</b></font></td></tr></table><span class="grok-ds">D 8.4</span><span class="grok-ds">S 1.5d</span></summary><div class="grok-node-body"><table class="grok-badge grok-badge-weak" cellspacing="0" cellpadding="3" style="white-space:nowrap;"><tr><td bgcolor="#c62828" style="white-space:nowrap;"><font color="#ffffff"><b>weak</b></font></td></tr></table><table width="100%" cellspacing="0" cellpadding="3"><tr><td>Cards</td><td align="right">3</td></tr><tr><td>Average ease</td><td align="right">130</td></tr><tr><td>Lapses</td><td align="right">1.00</td></tr><tr><td>Interval</td><td align="right">2d</td></tr><tr><td>Due soon</td><td align="right">100%</td></tr><tr><td>Difficulty</td><td align="right">8.41</td></tr><tr><td>Stability</td><td align="right">1.5d</td></tr></table></div></details><details class="grok-node"><summary class="grok-summary"><span class="grok-summary-name"><span title="Med::Endeavor::Renal::GlomerularDisease">Renal<wbr>::GlomerularDisease</span></span><table class="grok-badge grok-badge-weak" cellspacing="0" cellpadding="3" style="white-space:nowrap;"><tr><td bgcolor="#c62828" style="white-space:nowrap;"><font color="#ffffff"><b>weak</b></font></td></tr></table><span class="grok-ds">D 9.1</span><span class="grok-ds">S 0.2d</span></summary><div class="grok-node-body"><table class="grok-badge grok-badge-weak" cellspacing="0" cellpadding="3" style="white-space:nowrap;"><tr><td bgcolor="#c62828" style="white-space:nowrap;"><font color="#ffffff"><b>weak</b></font></td></tr></table><table width="100%" cellspacing="0" cellpadding="3"><tr><td>Cards</td><td align="right">1</td></tr><tr><td>Average ease</td><td align="right">130</td></tr><tr><td>Lapses</td><td align="right">1.00</td></tr><tr><td>Interval</td><td align="right">1d</td></tr><tr><td>Due soon</td><td align="right">100%</td></tr><tr><td>Difficulty</td><td align="right">9.12</td></tr><tr><td>Stability</td><td align="right">0.2d</td></tr></table></div></details><details class="grok-node"><summary class="grok-summary"><span class="grok-summary-name"><span title="Med::Endeavor::Reproductive::Obstetrics">Reproductive<wbr>::Obstetrics</span></span><table class="grok-badge grok-badge-weak" cellspacing="0" cellpadding="3" style="white-space:nowrap;"><tr><td bgcolor="#c62828" style="white-space:nowrap;"><font color="#ffffff"><b>weak</b></font></td></tr></table><span class="grok-ds">D 8.0</span><span class="grok-ds">S 2.4d</span></summary><div class="grok-node-body"><table class="grok-badge grok-badge-weak" cellspacing="0" cellpadding="3" style="white-space:nowrap;"><tr><td bgcolor="#c62828" style="white-space:nowrap;"><font color="#ffffff"><b>weak</b></font></td></tr></table><table width="100%" cellspacing="0" cellpadding="3"><tr><td>Cards</td><td align="right">1</td></tr><tr><td>Average ease</td><td align="right">130</td></tr><tr><td>Lapses</td><td align="right">1.00</td></tr><tr><td>Interval</td><td align="right">2d</td></tr><tr><td>Due soon</td><td align="right">100%</td></tr><tr><td>Overdue</td><td align="right">100%</td></tr><tr><td>Difficulty</td><td align="right">7.98</td></tr><tr><td>Stability</td><td align="right">2.4d</td></tr></table></div></details><details class="grok-node"><summary class="grok-summary"><span class="grok-summary-name">Med<wbr>::Endocrinology<wbr>::Pancreas<wbr>::DiabetesMellitus</span><table class="grok-badge grok-badge-weak" cellspacing="0" cellpadding="3" style="white-space:nowrap;"><tr><td bgcolor="#c62828" style="white-space:nowrap;"><font color="#ffffff"><b>weak</b></font></td></tr></table><span class="grok-ds">D 8.9</span><span class="grok-ds">S 1.1d</span></summary><div class="grok-node-body"><table class="grok-badge grok-badge-weak" cellspacing="0" cellpadding="3" style="white-space:nowrap;"><tr><td bgcolor="#c62828" style="white-space:nowrap;"><font color="#ffffff"><b>weak</b></font></td></tr></table><table width="100%" cellspacing="0" cellpadding="3"><tr><td>Cards</td><td align="right">1</td></tr><tr><td>Average ease</td><td align="right">130</td></tr><tr><td>Lapses</td><td align="right">1.00</td></tr><tr><td>Interval</td><td align="right">1d</td></tr><tr><td>Due soon</td><td align="right">100%</td></tr><tr><td>Difficulty</td><td align="right">8.89</td></tr><tr><td>Stability</td><td align="right">1.1d</td></tr></table></div></details><details class="grok-node"><summary class="grok-summary"><span class="grok-summary-name">Med<wbr>::IR<wbr>::Anat&amp;Phys</span><table class="grok-badge grok-badge-weak" cellspacing="0" cellpadding="3" style="white-space:nowrap;"><tr><td bgcolor="#c62828" style="white-space:nowrap;"><font color="#ffffff"><b>weak</b></font></td></tr></table><span class="grok-ds">D 8.2</span><span class="grok-ds">S 1.7d</span></summary><div class="grok-node-body"><table class="grok-badge grok-badge-weak" cellspacing="0" cellpadding="3" style="white-space:nowrap;"><tr><td bgcolor="#c62828" style="white-space:nowrap;"><font color="#ffffff"><b>weak</b></font></td></tr></table><table width="100%" cellspacing="0" cellpadding="3"><tr><td>Cards</td><td align="right">15</td></tr><tr><td>Average ease</td><td align="right">130</td></tr><tr><td>Lapses</td><td align="right">1.07</td></tr><tr><td>Interval</td><td align="right">2d</td></tr><tr><td>Due soon</td><td align="right">100%</td></tr><tr><td>Overdue</td><td align="right">100%</td></tr><tr><td>Difficulty</td><td align="right">8.23</td></tr><tr><td>Stability</td><td align="right">1.7d</td></tr></table></div></details><details class="grok-node"><summary class="grok-summary"><span class="grok-summary-name">Med<wbr>::IR<wbr>::Terminology</span><table class="grok-badge grok-badge-weak" cellspacing="0" cellpadding="3" style="white-space:nowrap;"><tr><td bgcolor="#c62828" style="white-space:nowrap;"><font color="#ffffff"><b>weak</b></font></td></tr></table><span class="grok-ds">D 9.1</span><span class="grok-ds">S 9.0d</span></summary><div class="grok-node-body"><table class="grok-badge grok-badge-weak" cellspacing="0" cellpadding="3" style="white-space:nowrap;"><tr><td bgcolor="#c62828" style="white-space:nowrap;"><font color="#ffffff"><b>weak</b></font></td></tr></table><table width="100%" cellspacing="0" cellpadding="3"><tr><td>Cards</td><td align="right">37</td></tr><tr><td>Average ease</td><td align="right">134</td></tr><tr><td>Lapses</td><td align="right">2.65</td></tr><tr><td>Interval</td><td align="right">7d</td></tr><tr><td>Due soon</td><td align="right">100%</td></tr><tr><td>Overdue</td><td align="right">100%</td></tr><tr><td>Difficulty</td><td align="right">9.11</td></tr><tr><td>Stability</td><td align="right">9.0d</td></tr></table></div></details><details class="grok-node"><summary class="grok-summary"><span class="grok-summary-name">Med<wbr>::TOP200</span><table class="grok-badge grok-badge-weak" cellspacing="0" cellpadding="3" style="white-space:nowrap;"><tr><td bgcolor="#c62828" style="white-space:nowrap;"><font color="#ffffff"><b>weak</b></font></td></tr></table><span class="grok-ds">D 7.0</span><span class="grok-ds">S 10.6d</span></summary><div class="grok-node-body"><table class="grok-badge grok-badge-weak" cellspacing="0" cellpadding="3" style="white-space:nowrap;"><tr><td bgcolor="#c62828" style="white-space:nowrap;"><font color="#ffffff"><b>weak</b></font></td></tr></table><table width="100%" cellspacing="0" cellpadding="3"><tr><td>Cards</td><td align="right">15</td></tr><tr><td>Average ease</td><td align="right">130</td></tr><tr><td>Lapses</td><td align="right">1.87</td></tr><tr><td>Interval</td><td align="right">2d</td></tr><tr><td>Due soon</td><td align="right">100%</td></tr><tr><td>Overdue</td><td align="right">100%</td></tr><tr><td>Difficulty</td><td align="right">6.97</td></tr><tr><td>Stability</td><td align="right">10.6d</td></tr></table></div></details><details class="grok-node"><summary class="grok-summary"><span class="grok-summary-name">UG<wbr>::Africa</span><table class="grok-badge grok-badge-weak" cellspacing="0" cellpadding="3" style="white-space:nowrap;"><tr><td bgcolor="#c62828" style="white-space:nowrap;"><font color="#ffffff"><b>weak</b></font></td></tr></table><span class="grok-ds">D 9.4</span><span class="grok-ds">S 0.0d</span></summary><div class="grok-node-body"><table class="grok-badge grok-badge-weak" cellspacing="0" cellpadding="3" style="white-space:nowrap;"><tr><td bgcolor="#c62828" style="white-space:nowrap;"><font color="#ffffff"><b>weak</b></font></td></tr></table><table width="100%" cellspacing="0" cellpadding="3"><tr><td>Cards</td><td align="right">2</td></tr><tr><td>Average ease</td><td align="right">200</td></tr><tr><td>Lapses</td><td align="right">2.50</td></tr><tr><td>Interval</td><td align="right">1d</td></tr><tr><td>Due soon</td><td align="right">100%</td></tr><tr><td>Overdue</td><td align="right">100%</td></tr><tr><td>Difficulty</td><td align="right">9.36</td></tr><tr><td>Stability</td><td align="right">0.0d</td></tr></table></div></details><details class="grok-node"><summary class="grok-summary"><span class="grok-summary-name">UG<wbr>::Asia</span><table class="grok-badge grok-badge-weak" cellspacing="0" cellpadding="3" style="white-space:nowrap;"><tr><td bgcolor="#c62828" style="white-space:nowrap;"><font color="#ffffff"><b>weak</b></font></td></tr></table><span class="grok-ds">D 8.7</span><span class="grok-ds">S 0.3d</span></summary><div class="grok-node-body"><table class="grok-badge grok-badge-weak" cellspacing="0" cellpadding="3" style="white-space:nowrap;"><tr><td bgcolor="#c62828" style="white-space:nowrap;"><font color="#ffffff"><b>weak</b></font></td></tr></table><table width="100%" cellspacing="0" cellpadding="3"><tr><td>Cards</td><td align="right">5</td></tr><tr><td>Average ease</td><td align="right">218</td></tr><tr><td>Lapses</td><td align="right">1.60</td></tr><tr><td>Interval</td><td align="right">1d</td></tr><tr><td>Due soon</td><td align="right">100%</td></tr><tr><td>Overdue</td><td align="right">100%</td></tr><tr><td>Difficulty</td><td align="right">8.71</td></tr><tr><td>Stability</td><td align="right">0.3d</td></tr></table></div></details><details class="grok-node"><summary class="grok-summary"><span class="grok-summary-name">UG<wbr>::Continents</span><table class="grok-badge grok-badge-weak" cellspacing="0" cellpadding="3" style="white-space:nowrap;"><tr><td bgcolor="#c62828" style="white-space:nowrap;"><font color="#ffffff"><b>weak</b></font></td></tr></table><span class="grok-ds">D 6.7</span><span class="grok-ds">S 0.8d</span></summary><div class="grok-node-body"><table class="grok-badge grok-badge-weak" cellspacing="0" cellpadding="3" style="white-space:nowrap;"><tr><td bgcolor="#c62828" style="white-space:nowrap;"><font color="#ffffff"><b>weak</b></font></td></tr></table><table width="100%" cellspacing="0" cellpadding="3"><tr><td>Cards</td><td align="right">1</td></tr><tr><td>Average ease</td><td align="right">230</td></tr><tr><td>Lapses</td><td align="right">1.00</td></tr><tr><td>Interval</td><td align="right">1d</td></tr><tr><td>Due soon</td><td align="right">100%</td></tr><tr><td>Overdue</td><td align="right">100%</td></tr><tr><td>Difficulty</td><td align="right">6.67</td></tr><tr><td>Stability</td><td align="right">0.8d</td></tr></table></div></details><details class="grok-node"><summary class="grok-summary"><span class="grok-summary-name">UG<wbr>::East_Africa</span><table class="grok-badge grok-badge-weak" cellspacing="0" cellpadding="3" style="white-space:nowrap;"><tr><td bgcolor="#c62828" style="white-space:nowrap;"><font color="#ffffff"><b>weak</b></font></td></tr></table><span class="grok-ds">D 9.1</span><span class="grok-ds">S 2.5d</span></summary><div class="grok-node-body"><table class="grok-badge grok-badge-weak" cellspacing="0" cellpadding="3" style="white-space:nowrap;"><tr><td bgcolor="#c62828" style="white-space:nowrap;"><font color="#ffffff"><b>weak</b></font></td></tr></table><table width="100%" cellspacing="0" cellpadding="3"><tr><td>Cards</td><td align="right">2</td></tr><tr><td>Average ease</td><td align="right">200</td></tr><tr><td>Lapses</td><td align="right">2.50</td></tr><tr><td>Interval</td><td align="right">3d</td></tr><tr><td>Due soon</td><td align="right">100%</td></tr><tr><td>Overdue</td><td align="right">100%</td></tr><tr><td>Difficulty</td><td align="right">9.05</td></tr><tr><td>Stability</td><td align="right">2.5d</td></tr></table></div></details><details class="grok-node"><summary class="grok-summary"><span class="grok-summary-name">UG<wbr>::Europe</span><table class="grok-badge grok-badge-weak" cellspacing="0" cellpadding="3" style="white-space:nowrap;"><tr><td bgcolor="#c62828" style="white-space:nowrap;"><font color="#ffffff"><b>weak</b></font></td></tr></table><span class="grok-ds">D 8.6</span><span class="grok-ds">S 5.1d</span></summary><div class="grok-node-body"><table class="grok-badge grok-badge-weak" cellspacing="0" cellpadding="3" style="white-space:nowrap;"><tr><td bgcolor="#c62828" style="white-space:nowrap;"><font color="#ffffff"><b>weak</b></font></td></tr></table><table width="100%" cellspacing="0" cellpadding="3"><tr><td>Cards</td><td align="right">11</td></tr><tr><td>Average ease</td><td align="right">213</td></tr><tr><td>Lapses</td><td align="right">1.91</td></tr><tr><td>Interval</td><td align="right">5d</td></tr><tr><td>Due soon</td><td align="right">100%</td></tr><tr><td>Overdue</td><td align="right">91%</td></tr><tr><td>Difficulty</td><td align="right">8.60</td></tr><tr><td>Stability</td><td align="right">5.1d</td></tr></table></div></details><details class="grok-node"><summary class="grok-summary"><span class="grok-summary-name">UG<wbr>::Mediterranean</span><table class="grok-badge grok-badge-weak" cellspacing="0" cellpadding="3" style="white-space:nowrap;"><tr><td bgcolor="#c62828" style="white-space:nowrap;"><font color="#ffffff"><b>weak</b></font></td></tr></table><span class="grok-ds">D 8.9</span><span class="grok-ds">S 4.9d</span></summary><div class="grok-node-body"><table class="grok-badge grok-badge-weak" cellspacing="0" cellpadding="3" style="white-space:nowrap;"><tr><td bgcolor="#c62828" style="white-space:nowrap;"><font color="#ffffff"><b>weak</b></font></td></tr></table><table width="100%" cellspacing="0" cellpadding="3"><tr><td>Cards</td><td align="right">2</td></tr><tr><td>Average ease</td><td align="right">185</td></tr><tr><td>Lapses</td><td align="right">2.50</td></tr><tr><td>Interval</td><td align="right">6d</td></tr><tr><td>Due soon</td><td align="right">100%</td></tr><tr><td>Overdue</td><td align="right">50%</td></tr><tr><td>Difficulty</td><td align="right">8.91</td></tr><tr><td>Stability</td><td align="right">4.9d</td></tr></table></div></details><details class="grok-node"><summary class="grok-summary"><span class="grok-summary-name">UG<wbr>::North_America</span><table class="grok-badge grok-badge-weak" cellspacing="0" cellpadding="3" style="white-space:nowrap;"><tr><td bgcolor="#c62828" style="white-space:nowrap;"><font color="#ffffff"><b>weak</b></font></td></tr></table><span class="grok-ds">D 9.1</span><span class="grok-ds">S 0.3d</span></summary><div class="grok-node-body"><table class="grok-badge grok-badge-weak" cellspacing="0" cellpadding="3" style="white-space:nowrap;"><tr><td bgcolor="#c62828" style="white-space:nowrap;"><font color="#ffffff"><b>weak</b></font></td></tr></table><table width="100%" cellspacing="0" cellpadding="3"><tr><td>Cards</td><td align="right">15</td></tr><tr><td>Average ease</td><td align="right">189</td></tr><tr><td>Lapses</td><td align="right">2.87</td></tr><tr><td>Interval</td><td align="right">1d</td></tr><tr><td>Due soon</td><td align="right">100%</td></tr><tr><td>Overdue</td><td align="right">73%</td></tr><tr><td>Difficulty</td><td align="right">9.12</td></tr><tr><td>Stability</td><td align="right">0.3d</td></tr></table></div></details><details class="grok-node"><summary class="grok-summary"><span class="grok-summary-name">UG<wbr>::Oceania</span><table class="grok-badge grok-badge-weak" cellspacing="0" cellpadding="3" style="white-space:nowrap;"><tr><td bgcolor="#c62828" style="white-space:nowrap;"><font color="#ffffff"><b>weak</b></font></td></tr></table><span class="grok-ds">D 9.2</span><span class="grok-ds">S 0.6d</span></summary><div class="grok-node-body"><table class="grok-badge grok-badge-weak" cellspacing="0" cellpadding="3" style="white-space:nowrap;"><tr><td bgcolor="#c62828" style="white-space:nowrap;"><font color="#ffffff"><b>weak</b></font></td></tr></table><table width="100%" cellspacing="0" cellpadding="3"><tr><td>Cards</td><td align="right">9</td></tr><tr><td>Average ease</td><td align="right">208</td></tr><tr><td>Lapses</td><td align="right">2.11</td></tr><tr><td>Interval</td><td align="right">1d</td></tr><tr><td>Due soon</td><td align="right">100%</td></tr><tr><td>Overdue</td><td align="right">67%</td></tr><tr><td>Difficulty</td><td align="right">9.18</td></tr><tr><td>Stability</td><td align="right">0.6d</td></tr></table></div></details><details class="grok-node"><summary class="grok-summary"><span class="grok-summary-name">UG<wbr>::Oceans+Seas</span><table class="grok-badge grok-badge-weak" cellspacing="0" cellpadding="3" style="white-space:nowrap;"><tr><td bgcolor="#c62828" style="white-space:nowrap;"><font color="#ffffff"><b>weak</b></font></td></tr></table><span class="grok-ds">D 8.9</span><span class="grok-ds">S 1.5d</span></summary><div class="grok-node-body"><table class="grok-badge grok-badge-weak" cellspacing="0" cellpadding="3" style="white-space:nowrap;"><tr><td bgcolor="#c62828" style="white-space:nowrap;"><font color="#ffffff"><b>weak</b></font></td></tr></table><table width="100%" cellspacing="0" cellpadding="3"><tr><td>Cards</td><td align="right">31</td></tr><tr><td>Average ease</td><td align="right">203</td></tr><tr><td>Lapses</td><td align="right">2.29</td></tr><tr><td>Interval</td><td align="right">2d</td></tr><tr><td>Due soon</td><td align="right">100%</td></tr><tr><td>Overdue</td><td align="right">84%</td></tr><tr><td>Difficulty</td><td align="right">8.93</td></tr><tr><td>Stability</td><td align="right">1.5d</td></tr></table></div></details><details class="grok-node"><summary class="grok-summary"><span class="grok-summary-name">UG<wbr>::South_America</span><table class="grok-badge grok-badge-weak" cellspacing="0" cellpadding="3" style="white-space:nowrap;"><tr><td bgcolor="#c62828" style="white-space:nowrap;"><font color="#ffffff"><b>weak</b></font></td></tr></table><span class="grok-ds">D 9.3</span><span class="grok-ds">S 0.0d</span></summary><div class="grok-node-body"><table class="grok-badge grok-badge-weak" cellspacing="0" cellpadding="3" style="white-space:nowrap;"><tr><td bgcolor="#c62828" style="white-space:nowrap;"><font color="#ffffff"><b>weak</b></font></td></tr></table><table width="100%" cellspacing="0" cellpadding="3"><tr><td>Cards</td><td align="right">2</td></tr><tr><td>Average ease</td><td align="right">180</td></tr><tr><td>Lapses</td><td align="right">3.50</td></tr><tr><td>Interval</td><td align="right">1d</td></tr><tr><td>Due soon</td><td align="right">100%</td></tr><tr><td>Overdue</td><td align="right">100%</td></tr><tr><td>Difficulty</td><td align="right">9.32</td></tr><tr><td>Stability</td><td align="right">0.0d</td></tr></table></div></details><details class="grok-node"><summary class="grok-summary"><span class="grok-summary-name">UG<wbr>::Sovereign_State</span><table class="grok-badge grok-badge-weak" cellspacing="0" cellpadding="3" style="white-space:nowrap;"><tr><td bgcolor="#c62828" style="white-space:nowrap;"><font color="#ffffff"><b>weak</b></font></td></tr></table><span class="grok-ds">D 9.3</span><span class="grok-ds">S 0.2d</span></summary><div class="grok-node-body"><table class="grok-badge grok-badge-weak" cellspacing="0" cellpadding="3" style="white-space:nowrap;"><tr><td bgcolor="#c62828" style="white-space:nowrap;"><font color="#ffffff"><b>weak</b></font></td></tr></table><table width="100%" cellspacing="0" cellpadding="3"><tr><td>Cards</td><td align="right">213</td></tr><tr><td>Average ease</td><td align="right">186</td></tr><tr><td>Lapses</td><td align="right">2.99</td></tr><tr><td>Interval</td><td align="right">1d</td></tr><tr><td>Due soon</td><td align="right">100%</td></tr><tr><td>Overdue</td><td align="right">84%</td></tr><tr><td>Difficulty</td><td align="right">9.30</td></tr><tr><td>Stability</td><td align="right">0.2d</td></tr></table></div></details></div></section>
+</body></html>
+
