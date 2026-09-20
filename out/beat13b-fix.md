@@ -24,3 +24,8 @@ No note/field writes; PATH_CLIPBOARD_BARE; teal #2d5a52; Chart.js pie+FSRS; grok
 
 ## Desktop
 Pending ONE prove via `cmd /c` bat + flag file (Forge).
+
+## Hotfix — MENU_SEPARATOR (owner Startup Failed)
+
+`tutor_menu.add_tutor_action` referenced `MENU_SEPARATOR` without importing it from `chrome`.
+Fixed import + `tests/test_tutor_menu_separator.py`. Bot green.

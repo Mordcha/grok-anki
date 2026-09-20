@@ -12,6 +12,7 @@ from aqt.qt import QAction, QMenu, qconnect
 from .chrome import (
     MENU_DOCK_LEFT,
     MENU_DOCK_RIGHT,
+    MENU_SEPARATOR,
     MENU_THIS_DECK,
     NONTOGGLE_MENU_ACTIONS,
     TIP_DOCK_LEFT,

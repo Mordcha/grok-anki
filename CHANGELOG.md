@@ -2,6 +2,8 @@
 
 ## 2026-09-20 (13b)
 
+- Hotfix: import `MENU_SEPARATOR` in `tutor_menu` (owner Add-on Startup Failed NameError).
+
 - Beat 13b FIX PASS: menubar toggles→divider→alpha; deck jump opens overview; pie legend counts for PDF; graph H2s; Subdecks/Tags header + D/S key + spaced D/S; Collection→deckBrowser; tag jump→Browser. `0.14.1-beat13b`. Gate: `out/beat13b-fix.md`.
 
 ## 2026-09-20
