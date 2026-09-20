@@ -47,7 +47,8 @@ p.grok-ds-key {
   margin: 0 0 8px;
 }
 h3 { font-size: 13px; margin: 12px 0 6px; }
-.grok-pie-legend { margin: 4px auto 10px; }
+/* Counts legend is PDF-only; dock uses Chart.js labels without counts. */
+.grok-pie-legend { display: none; margin: 4px auto 10px; }
 p, td, li, summary { font-size: 13px; }
 .grok-chart-block { margin: 0 0 12px; }
 .grok-chart-card { margin: 0 auto 12px; }

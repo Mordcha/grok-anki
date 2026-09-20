@@ -74,3 +74,24 @@ def test_beat13_auto_flag_file_roundtrip(tmp_path, monkeypatch) -> None:
     assert os.environ["GROK_ANKI_BEAT13_AUTO"] == "1"
     assert os.environ["GROK_ANKI_BEAT13_DUMP"] == "/tmp/dump.txt"
     assert not flag.exists()
+
+
+def test_on_visibility_does_not_refresh():
+    from pathlib import Path as _P
+    import ast
+
+    src = (_P(__file__).resolve().parents[1] / "addon" / "report_panel.py").read_text(encoding="utf-8")
+    tree = ast.parse(src)
+    fn = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "_on_visibility")
+    names = {n.id for n in ast.walk(fn) if isinstance(n, ast.Name)}
+    assert "refresh" not in names
+    assert "_sync_action" in names
+
+
+def test_primary_buttons_not_stretch_weight_one():
+    from pathlib import Path as _P
+
+    src = (_P(__file__).resolve().parents[1] / "addon" / "report_panel.py").read_text(encoding="utf-8")
+    assert "primary.addWidget(export_btn, 1)" not in src
+    assert "setMaximumWidth(120)" in src
+    assert "primary.addStretch(1)" in src

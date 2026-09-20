@@ -904,12 +904,12 @@ def _tag_anchor(tag: str) -> str:
 
 
 def _ds_collapsed_text(cluster: Cluster) -> str:
-    """Collapsed-row D/S with spaces: `D 9.4  S 0.1d` (not D9.4S0.1d)."""
+    """Collapsed-row D/S: `D9.4  S0.1d` (no space after letter; two spaces between)."""
     bits: list[str] = []
     if cluster.mean_difficulty > 0:
-        bits.append(f"D {cluster.mean_difficulty:.1f}")
+        bits.append(f"D{cluster.mean_difficulty:.1f}")
     if cluster.mean_stability > 0:
-        bits.append(f"S {cluster.mean_stability:.1f}d")
+        bits.append(f"S{cluster.mean_stability:.1f}d")
     return "  ".join(bits)
 
 
@@ -1106,12 +1106,12 @@ _CHART_BOOT = """
     return String(lab || "") + " (" + grokFmtCount(n) + ")";
   }
   function grokPieGenerateLabels(chart) {
+    /* Dock: label only (no counts). PDF uses HTML .grok-pie-legend with counts. */
     var ds = (chart.data && chart.data.datasets && chart.data.datasets[0]) || {};
-    var data = ds.data || [];
     var colors = ds.backgroundColor || [];
     return (chart.data.labels || []).map(function (lab, i) {
       return {
-        text: grokLabelWithCount(lab, data[i] || 0),
+        text: String(lab || ""),
         fillStyle: colors[i],
         strokeStyle: colors[i],
         hidden: false,
@@ -1137,7 +1137,7 @@ _CHART_BOOT = """
           legend: {
             position: "bottom",
             labels: {
-              color: "#e8e8e8",
+              color: "#c0c0c0",
               font: { size: 11 },
               boxWidth: 10,
               padding: 6,

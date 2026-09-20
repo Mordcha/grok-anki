@@ -1148,9 +1148,14 @@ def export_current() -> None:
     shown = result.report_pdf_path or result.markdown_path
     tooltip(f"Saved PDF: {shown}{extra}", period=6000)
     _mark_updated()
-    if _auto_env() and os.environ.get("GROK_ANKI_BEAT9_REVEAL") != "1" and os.environ.get(
-        "GROK_ANKI_BEAT8_REVEAL"
-    ) != "1" and os.environ.get("GROK_ANKI_BEAT7_REVEAL") != "1":
+    # Beat 13c: never auto-open Explorer/xdg-open after export (focus steal /
+    # minimize). Leave Anki as the user had it. Opt-in: GROK_ANKI_*_REVEAL=1.
+    if (
+        os.environ.get("GROK_ANKI_BEAT9_REVEAL") != "1"
+        and os.environ.get("GROK_ANKI_BEAT8_REVEAL") != "1"
+        and os.environ.get("GROK_ANKI_BEAT7_REVEAL") != "1"
+        and os.environ.get("GROK_ANKI_BEAT13_REVEAL") != "1"
+    ):
         return
     try:
         reveal_in_file_manager(result.report_pdf_path or result.markdown_path)
@@ -1260,9 +1265,8 @@ def open_lesson() -> None:
 
 
 def _on_visibility(visible: bool) -> None:
+    """Sync menu checkmark only. Do NOT refresh — refocus/unminimize must keep scroll."""
     _sync_action(visible)
-    if visible:
-        refresh()
 
 
 def _mk_btn(parent: QWidget, text: str, tip: str, name: str, handler) -> QPushButton:
@@ -1372,10 +1376,18 @@ def _ensure_dock() -> QDockWidget:
         mode_grp.addButton(deck_btn)
     lesson_btn = _mk_btn(body, BTN_LESSON, TIP_LESSON, "grok_anki_lesson", open_lesson)
     _style_primary(lesson_btn)
-    primary.addWidget(export_btn, 1)
-    primary.addWidget(deck_btn, 1)
-    primary.addWidget(lib_btn, 1)
-    primary.addWidget(lesson_btn, 1)
+    for _b in (export_btn, deck_btn, lib_btn, lesson_btn):
+        try:
+            _b.setMaximumWidth(120)
+            _b.setMinimumWidth(72)
+        except Exception:
+            pass
+    primary.addStretch(1)
+    primary.addWidget(export_btn, 0)
+    primary.addWidget(deck_btn, 0)
+    primary.addWidget(lib_btn, 0)
+    primary.addWidget(lesson_btn, 0)
+    primary.addStretch(1)
 
     view = _make_report_webview(body)
     text = None

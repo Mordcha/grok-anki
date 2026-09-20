@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-09-20 (13c)
+
+- Beat 13c FIX PASS: pie dock legend muted `#c0c0c0` + labels without counts (PDF HTML legend keeps counts); D/S `D9.4  S0.1d`; export skips Explorer reveal by default; nav ←→ bordered larger hit; no Report refresh on dock visibility/refocus; primary Export/This deck/Collection/Lesson fixed max-width centered. `0.14.2-beat13c`. Gate: `out/beat13c-fix.md`.
+
 ## 2026-09-20 (13b)
 
 - Hotfix: import `MENU_SEPARATOR` in `tutor_menu` (owner Add-on Startup Failed NameError).

@@ -276,13 +276,21 @@ def make_nav_buttons(parent: QWidget, on_back, on_forward) -> tuple[QPushButton,
     back = QPushButton(BTN_NAV_BACK, parent)
     back.setObjectName("grok_anki_nav_back")
     back.setToolTip(TIP_NAV_BACK)
-    back.setFlat(True)
+    back.setFlat(False)
     back.setEnabled(False)
+    try:
+        back.setMinimumSize(28, 28)
+    except Exception:
+        pass
     fwd = QPushButton(BTN_NAV_FORWARD, parent)
     fwd.setObjectName("grok_anki_nav_forward")
     fwd.setToolTip(TIP_NAV_FORWARD)
-    fwd.setFlat(True)
+    fwd.setFlat(False)
     fwd.setEnabled(False)
+    try:
+        fwd.setMinimumSize(28, 28)
+    except Exception:
+        pass
     try:
         back.setStyleSheet(NAV_BUTTON_QSS)
         fwd.setStyleSheet(NAV_BUTTON_QSS)

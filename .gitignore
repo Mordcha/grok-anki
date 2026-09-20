@@ -111,3 +111,7 @@ out/*
 !out/beat13b-fix.md
 !out/beat13b-dock-proof.png
 !out/beat13b-dump.txt
+
+!out/beat13c-*.md
+!out/beat13c-*.png
+!out/beat13c-dump.txt

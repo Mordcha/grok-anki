@@ -655,7 +655,8 @@ def test_tree_headers_and_ds_spacing():
     html = format_report_html(report)
     assert "<h2>Tags</h2>" in html
     assert "D = difficulty, S = stability" in html
-    assert "D 9.4  S 0.1d" in html
+    assert "D9.4  S0.1d" in html
+    assert "D 9.4" not in html
     assert "D9.4S0.1d" not in html
     assert "grok-anki:tag?tag=" in html
     assert "grok-tag-jump" in html
@@ -694,3 +695,36 @@ def test_rebin_percent_and_days():
     labs = [lab for lab, _n in days]
     assert any("7" in lab or "8" in lab or "14" in lab for lab in labs)
     assert days[-1][1] >= 3
+
+
+def test_pie_dock_legend_muted_and_label_only():
+    from pathlib import Path as _P
+
+    src = (_P(__file__).resolve().parents[1] / "addon" / "report_html.py").read_text(
+        encoding="utf-8"
+    )
+    assert 'color: "#c0c0c0"' in src
+    assert 'text: String(lab || "")' in src
+    css = (_P(__file__).resolve().parents[1] / "addon" / "web" / "report.css").read_text(
+        encoding="utf-8"
+    )
+    assert "display: none" in css.split(".grok-pie-legend", 1)[1][:120]
+
+
+def test_ds_collapsed_no_space_after_letter():
+    from addon.report_html import _ds_collapsed_text
+    from addon.local_agg import Cluster
+
+    c = Cluster(
+        query="q",
+        label="x",
+        count=1,
+        sampled=1,
+        dueish=0,
+        mean_ease=200.0,
+        mean_lapses=0.0,
+        mean_interval=1.0,
+        mean_difficulty=9.4,
+        mean_stability=0.1,
+    )
+    assert _ds_collapsed_text(c) == "D9.4  S0.1d"
