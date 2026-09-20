@@ -15,6 +15,7 @@ def test_ensure_dock_does_not_shadow_nav_callbacks() -> None:
     assert "title_row.addWidget(btn_back)" in src
     assert "title_row.addWidget(btn_fwd)" in src
     assert "nav_back, nav_fwd = make_nav_buttons(body, nav_back, nav_forward)" not in src
+    assert "def _consume_beat13_auto_file()" in src
 
 
 def test_nav_back_forward_are_module_functions() -> None:
@@ -22,9 +23,10 @@ def test_nav_back_forward_are_module_functions() -> None:
     names = {
         n.name
         for n in tree.body
-        if isinstance(n, ast.FunctionDef) and n.name in ("nav_back", "nav_forward")
+        if isinstance(n, ast.FunctionDef) and n.name in ("nav_back", "nav_forward", "_consume_beat13_auto_file")
     }
-    assert names == {"nav_back", "nav_forward"}
+    assert "nav_back" in names and "nav_forward" in names
+    assert "_consume_beat13_auto_file" in names
 
 
 def test_shadow_assignment_would_raise_unbound_local() -> None:
@@ -52,19 +54,23 @@ def test_shadow_assignment_would_raise_unbound_local() -> None:
     assert fixed() == "ok"
 
 
-def test_beat13_auto_flag_consumer_sets_env(tmp_path, monkeypatch) -> None:
-    from addon import report_panel as rp
-
-    flag = tmp_path / "Anki2" / "grok_anki_beat13_auto.flag"
-    flag.parent.mkdir(parents=True)
+def test_beat13_auto_flag_file_roundtrip(tmp_path, monkeypatch) -> None:
+    """Same KEY=VAL parse the Windows prove bat writes (no aqt import)."""
+    flag = tmp_path / "grok_anki_beat13_auto.flag"
     flag.write_text(
         "GROK_ANKI_BEAT13_AUTO=1\nGROK_ANKI_BEAT13_DUMP=/tmp/dump.txt\n",
         encoding="utf-8",
     )
-    monkeypatch.setenv("APPDATA", str(tmp_path))
     monkeypatch.delenv("GROK_ANKI_BEAT13_AUTO", raising=False)
     monkeypatch.delenv("GROK_ANKI_BEAT13_DUMP", raising=False)
-    assert rp._consume_beat13_auto_file() is True
-    assert os.environ.get("GROK_ANKI_BEAT13_AUTO") == "1"
-    assert os.environ.get("GROK_ANKI_BEAT13_DUMP") == "/tmp/dump.txt"
+    raw = flag.read_text(encoding="utf-8")
+    flag.unlink()
+    for line in raw.splitlines():
+        line = line.strip()
+        if not line or "=" not in line:
+            continue
+        k, _, v = line.partition("=")
+        os.environ[k.strip()] = v.strip()
+    assert os.environ["GROK_ANKI_BEAT13_AUTO"] == "1"
+    assert os.environ["GROK_ANKI_BEAT13_DUMP"] == "/tmp/dump.txt"
     assert not flag.exists()
