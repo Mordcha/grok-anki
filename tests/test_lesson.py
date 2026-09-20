@@ -21,7 +21,13 @@ from addon.lesson import (
     strip_front_html,
     weak_watch_clusters,
 )
-from addon.open_grok import GROK_ORIGIN, LESSON_URL_MAX, grok_prompt_url, open_clipboard_bare
+from addon.open_grok import (
+    GROK_LESSON_URL,
+    GROK_ORIGIN,
+    LESSON_URL_MAX,
+    grok_prompt_url,
+    open_clipboard_bare,
+)
 from addon.local_agg import (
     BREAKDOWN_SCHEMA,
     BREAKDOWN_SUBDECK,
@@ -496,9 +502,12 @@ def test_lesson_open_path_never_builds_q_with_fronts():
         copy_text=lambda t: copied.append(t),
         notify=lambda m: None,
     )
-    assert result.url == GROK_ORIGIN
+    assert result.url in (GROK_ORIGIN, GROK_LESSON_URL)
     assert "?q=" not in result.url
+    assert result.url.startswith(GROK_ORIGIN)
     assert len(result.url) <= LESSON_URL_MAX
+    if "?" in result.url:
+        assert "mode=auto" in result.url
     assert copied
     grok = __import__("addon.sanitizer", fromlist=["build_prompt"]).build_prompt(_report(weak, _strong()))
     grok_url = grok_prompt_url(grok)

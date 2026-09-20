@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-HUMAN_VERSION = "0.13.0-beat12"
+HUMAN_VERSION = "0.14.0-beat13"
 
 # Narrow enough that the user can drag the dock to ≤ ~25% of the main window.
 # Beat 8 was 200; owner rejected that as still too wide. Inner widgets must
@@ -12,7 +12,7 @@ DOCK_MIN_WIDTH = 128
 BTN_REFRESH = "Refresh"
 TIP_REFRESH = (
     "Rebuild the report from the collection (deck overview or while this dock is open). "
-    "Always shows a quiet time on the dock title, even if nothing changed."
+    "Shows a quiet refresh time in the report, even if nothing changed."
 )
 
 BTN_GROK = "Grok"
@@ -33,7 +33,7 @@ TIP_OPEN_GROK = TIP_GROK
 BTN_EXPORT = "Export"
 TIP_EXPORT = (
     "Save a PDF of the report with graphs, plus markdown/JSON sidecars, then open that folder. "
-    "Includes a Lesson PDF when a lesson is in memory."
+    "Includes a Lesson PDF when a lesson is in memory. Asks where to save each time."
 )
 
 BTN_COLLECTION = "Collection"
@@ -54,10 +54,16 @@ TIP_THIS_DECK = (
 BTN_PUT_BACK = "Put back"
 TIP_PUT_BACK = "Re-attach this pane to the Anki window."
 
-DOCK_TITLE = "Grok Tutor report"
+BTN_NAV_BACK = "←"
+BTN_NAV_FORWARD = "→"
+TIP_NAV_BACK = "Previous deck"
+TIP_NAV_FORWARD = "Next deck"
+
+DOCK_TITLE = "Report"
 GROK_DOCK_TITLE = "Grok"
-# Quiet courtesy line — dock title only; never a second in-panel QLabel.
+# Quiet courtesy line — kept for tests/back-compat; Beat 13 shows time in HTML.
 STATUS_LINE_FMT = "Grok Tutor report · {time}"
+REFRESH_LINE_FMT = "Refreshed {time}"
 STATUS_FLASH_STYLESHEET = None
 
 TIP_GROK_PANE_ACTION = "Show or hide the Grok pane (grok.com)."
@@ -65,12 +71,15 @@ TIP_REPORT_ACTION = "Show or hide the local Grok Tutor report."
 TIP_THIS_DECK_ACTION = "Open the report for the currently selected deck (includes subdecks)."
 TIP_DOCK_LEFT = "Dock the Grok Tutor report and Grok pane on the left."
 TIP_DOCK_RIGHT = "Dock the Grok Tutor report and Grok pane on the right."
-TIP_DOCK_CLOSE = "Close this pane"
-TIP_DOCK_FLOAT = "Float / undock this pane"
+TIP_DOCK_CLOSE = "Close panel"
+TIP_DOCK_FLOAT = "Undock"
 
 TOOLS_MENU = "Grok Tutor"
 # Qt menubar access key — underline G (owner: menubar-no-underline.png).
 TOOLS_MENU_MNEMONIC = "&Grok Tutor"
+MENU_COLLECTION = "Collection"
+MENU_EXPORT = "Export"
+MENU_LESSON = "Lesson"
 MENU_REPORT = "Report"
 MENU_GROK_PANE = "Grok pane"
 MENU_THIS_DECK = "This deck"
@@ -78,13 +87,17 @@ MENU_DOCK_LEFT = "Dock left"
 MENU_DOCK_RIGHT = "Dock right"
 
 # Top-level Anki menubar (after Help, AnKing pattern). Not under Tools.
-# These must not appear as sibling top-level Tools entries.
+# Alpha among Collection / Export / Lesson / Report, then Grok pane / Dock L/R,
+# divider, This deck last.
 TOOLS_MENU_ACTIONS: tuple[str, ...] = (
+    MENU_COLLECTION,
+    MENU_EXPORT,
+    MENU_LESSON,
     MENU_REPORT,
     MENU_GROK_PANE,
-    MENU_THIS_DECK,
     MENU_DOCK_LEFT,
     MENU_DOCK_RIGHT,
+    MENU_THIS_DECK,
 )
 
 FORBIDDEN_TOOLS_TOP_LEVEL: tuple[str, ...] = (
@@ -92,6 +105,69 @@ FORBIDDEN_TOOLS_TOP_LEVEL: tuple[str, ...] = (
     "Grok Tutor report",
     "Grok Tutor: this deck",
 )
+
+# This deck + Collection fill (owner lock). Export / Lesson stay unfilled primary.
+MODE_BUTTON_QSS = """
+QPushButton#grok_anki_this_deck,
+QPushButton#grok_anki_collection {
+  background-color: #2d5a52;
+  color: #e8e8e8;
+  border: 1px solid rgba(232, 232, 232, 0.22);
+  border-radius: 4px;
+  padding: 4px 6px;
+}
+QPushButton#grok_anki_this_deck:checked,
+QPushButton#grok_anki_collection:checked {
+  border: 1px solid rgba(232, 232, 232, 0.40);
+}
+QPushButton#grok_anki_this_deck:hover,
+QPushButton#grok_anki_collection:hover {
+  background-color: #346860;
+}
+"""
+
+NAV_BUTTON_QSS = """
+QPushButton#grok_anki_nav_back,
+QPushButton#grok_anki_nav_forward {
+  color: #9a9a9a;
+  border: none;
+  background: transparent;
+  padding: 2px 6px;
+}
+QPushButton#grok_anki_nav_back:disabled,
+QPushButton#grok_anki_nav_forward:disabled {
+  color: #5a5a5a;
+}
+"""
+
+TEXT_SCROLL_QSS = """
+QScrollBar:vertical {
+  width: 8px;
+  background: #2c2c2c;
+  margin: 0px;
+}
+QScrollBar::handle:vertical {
+  background: #5a5a5a;
+  min-height: 24px;
+  border-radius: 4px;
+}
+QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {
+  height: 0px;
+}
+QScrollBar:horizontal {
+  height: 8px;
+  background: #2c2c2c;
+  margin: 0px;
+}
+QScrollBar::handle:horizontal {
+  background: #5a5a5a;
+  min-width: 24px;
+  border-radius: 4px;
+}
+QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {
+  width: 0px;
+}
+"""
 
 # Prominent toolbar row (report dock). Lesson is mode-B sanitized fronts.
 PRIMARY_BUTTONS: tuple[str, ...] = (
@@ -140,8 +216,13 @@ def dock_button_tooltip(object_name: str) -> str | None:
 
 
 def status_line(time_str: str) -> str:
-    """Single timestamp helper. Used as the dock window title only."""
+    """Legacy dock-title helper. Beat 13 keeps time inside the report HTML."""
     return STATUS_LINE_FMT.format(time=time_str)
+
+
+def refresh_line(time_str: str) -> str:
+    """In-report refresh stamp (not the tab title)."""
+    return REFRESH_LINE_FMT.format(time=time_str)
 
 
 # Every visible report-dock control. Put back is hidden while docked.

@@ -3,9 +3,29 @@
 from __future__ import annotations
 
 from aqt import mw
-from aqt.qt import QAbstractButton, QDockWidget, QEvent, QObject, Qt, QTimer
+from aqt.qt import (
+    QAbstractButton,
+    QDockWidget,
+    QEvent,
+    QObject,
+    QPushButton,
+    Qt,
+    QTabWidget,
+    QTimer,
+    QWidget,
+    qconnect,
+)
 
-from .chrome import DOCK_MIN_WIDTH, dock_button_tooltip
+from .chrome import (
+    BTN_NAV_BACK,
+    BTN_NAV_FORWARD,
+    DOCK_MIN_WIDTH,
+    NAV_BUTTON_QSS,
+    TIP_NAV_BACK,
+    TIP_NAV_FORWARD,
+    dock_button_tooltip,
+)
+from .nav_history import HISTORY
 from .prefs import (
     DEFAULT_SIDE,
     SIDE_LEFT,
@@ -18,6 +38,7 @@ from .prefs import (
 _docks: list[QDockWidget] = []
 _filters: list[QObject] = []
 _side: str = DEFAULT_SIDE
+_nav_pairs: list[tuple[QPushButton, QPushButton]] = []
 
 
 def current_side() -> str:
@@ -142,6 +163,7 @@ def register_dock(dock: QDockWidget) -> None:
         _docks.append(dock)
     configure_dock(dock)
     apply_side_to_dock(dock, _side)
+    tabify_tutor_docks()
 
 
 def apply_side_to_dock(dock: QDockWidget, side: str) -> None:
@@ -163,6 +185,114 @@ def apply_side_to_dock(dock: QDockWidget, side: str) -> None:
         dock.setVisible(vis)
     except Exception:
         pass
+    tabify_tutor_docks()
+
+
+def tabify_tutor_docks() -> None:
+    """Report | Grok tabs at TOP of the same dock area. Profiles stay split."""
+    report = grok = None
+    for dock in list(_docks):
+        try:
+            name = dock.objectName() or ""
+        except Exception:
+            continue
+        if name == "grok_anki_report":
+            report = dock
+        elif name == "grok_anki_spike1":
+            grok = dock
+    if report is None or grok is None:
+        return
+    try:
+        mw.tabifyDockWidget(report, grok)
+    except Exception:
+        pass
+    try:
+        mw.setTabPosition(qt_area(_side), QTabWidget.TabPosition.North)
+    except Exception:
+        try:
+            mw.setTabPosition(qt_area(_side), QTabWidget.North)  # type: ignore[attr-defined]
+        except Exception:
+            pass
+
+
+def raise_report_dock() -> None:
+    for dock in list(_docks):
+        try:
+            if dock.objectName() == "grok_anki_report":
+                dock.setVisible(True)
+                dock.raise_()
+                return
+        except Exception:
+            pass
+
+
+def raise_grok_dock() -> None:
+    for dock in list(_docks):
+        try:
+            if dock.objectName() == "grok_anki_spike1":
+                dock.setVisible(True)
+                dock.raise_()
+                return
+        except Exception:
+            pass
+
+
+def enlarge_grok_stack() -> None:
+    """Widen the tab stack (~40% of the main window). Do not float."""
+    grok = None
+    for dock in list(_docks):
+        try:
+            if dock.objectName() == "grok_anki_spike1":
+                grok = dock
+                break
+        except Exception:
+            pass
+    if grok is None:
+        return
+    try:
+        current = int(grok.width() or 0)
+        target = max(current, int(mw.width() * 0.40))
+        mw.resizeDocks([grok], [target], Qt.Orientation.Horizontal)
+    except Exception:
+        pass
+
+
+def sync_nav_buttons() -> None:
+    back_on = HISTORY.can_back()
+    fwd_on = HISTORY.can_forward()
+    for back, fwd in list(_nav_pairs):
+        try:
+            back.setEnabled(back_on)
+        except Exception:
+            pass
+        try:
+            fwd.setEnabled(fwd_on)
+        except Exception:
+            pass
+
+
+def make_nav_buttons(parent: QWidget, on_back, on_forward) -> tuple[QPushButton, QPushButton]:
+    """Subtle grey ← →. Disabled when that side of history is empty."""
+    back = QPushButton(BTN_NAV_BACK, parent)
+    back.setObjectName("grok_anki_nav_back")
+    back.setToolTip(TIP_NAV_BACK)
+    back.setFlat(True)
+    back.setEnabled(False)
+    fwd = QPushButton(BTN_NAV_FORWARD, parent)
+    fwd.setObjectName("grok_anki_nav_forward")
+    fwd.setToolTip(TIP_NAV_FORWARD)
+    fwd.setFlat(True)
+    fwd.setEnabled(False)
+    try:
+        back.setStyleSheet(NAV_BUTTON_QSS)
+        fwd.setStyleSheet(NAV_BUTTON_QSS)
+    except Exception:
+        pass
+    qconnect(back.clicked, lambda _=False: on_back())
+    qconnect(fwd.clicked, lambda _=False: on_forward())
+    _nav_pairs.append((back, fwd))
+    sync_nav_buttons()
+    return back, fwd
 
 
 def load_side_from_disk() -> str:
@@ -179,6 +309,7 @@ def set_global_dock_side(side: str) -> str:
     _side = normalize_side(side)
     base = anki_base_from_mw(mw)
     if base is not None:
+        # Merge — do not clobber last_export_dir.
         save_prefs(base, {"dock_side": _side})
     for dock in list(_docks):
         apply_side_to_dock(dock, _side)

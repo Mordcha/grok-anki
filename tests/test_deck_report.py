@@ -228,7 +228,10 @@ def test_this_deck_breaks_down_by_subdeck_not_tags_alone():
     html = format_report_html(report)
     assert "<details" in html
     assert "PA::Radiology" in html
-    assert "Subdecks" in html
+    assert "Radiology" in html
+    assert "grok-tree" in html
+    assert "grok-anki:jump" in html
+    assert "<h2>Subdecks</h2>" not in html
     assert "Library sample" not in html
     plain = format_report(report)
     assert "This deck: PA" in plain

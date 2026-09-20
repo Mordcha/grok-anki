@@ -6,6 +6,7 @@ import pytest
 
 from addon.open_grok import (
     CLIPBOARD_HINT,
+    GROK_LESSON_URL,
     GROK_ORIGIN,
     LESSON_CLIPBOARD_HINT,
     LESSON_URL_MAX,
@@ -19,6 +20,16 @@ from addon.open_grok import (
     open_sanitized,
     select_path,
 )
+
+
+def _assert_lesson_bare_url(url: str) -> None:
+    """Lesson URL is origin or ?mode=auto. Never ?q= with fronts."""
+    assert url in (GROK_ORIGIN, GROK_LESSON_URL)
+    assert "?q=" not in url
+    assert url.startswith(GROK_ORIGIN)
+    assert len(url) <= LESSON_URL_MAX
+    if "?" in url:
+        assert "mode=auto" in url
 
 
 def test_prefill_url_uses_documented_q_param():
@@ -118,12 +129,9 @@ def test_lesson_clipboard_bare_never_builds_q_url():
         notify=lambda m: notes.append(m),
     )
     assert result.path == PATH_CLIPBOARD_BARE
-    assert result.url == GROK_ORIGIN
-    assert "?q=" not in result.url
-    assert "q=" not in result.url
-    assert len(result.url) <= LESSON_URL_MAX
+    _assert_lesson_bare_url(result.url)
     assert copied == [huge.strip()]
-    assert opened == [("embed", GROK_ORIGIN)]
+    assert opened == [("embed", result.url)]
     assert notes == [LESSON_CLIPBOARD_HINT]
     assert PATH_LESSON_PANEL.startswith("PATH_")
 
@@ -138,8 +146,8 @@ def test_lesson_clipboard_bare_falls_back_to_open_url():
         notify=lambda m: None,
     )
     assert result.path == PATH_CLIPBOARD_BARE
-    assert result.url == GROK_ORIGIN
-    assert opened == [GROK_ORIGIN]
+    _assert_lesson_bare_url(result.url)
+    assert opened == [result.url]
 
 
 def test_empty_prompt_refused():

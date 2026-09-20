@@ -31,8 +31,13 @@ from .chrome import (
     DOCK_MIN_WIDTH,
     DOCK_TITLE,
     HUMAN_VERSION,
+    MENU_COLLECTION,
+    MENU_EXPORT,
+    MENU_LESSON,
     MENU_REPORT,
     MENU_THIS_DECK,
+    MODE_BUTTON_QSS,
+    TEXT_SCROLL_QSS,
     TIP_COLLECTION,
     TIP_EXPORT,
     TIP_GROK,
@@ -42,17 +47,27 @@ from .chrome import (
     TIP_THIS_DECK,
     TIP_THIS_DECK_ACTION,
     TOOLS_MENU,
-    status_line,
 )
 from .dock_chrome import (
     all_docks,
     apply_narrow_policy,
     current_side,
+    make_nav_buttons,
     qt_area,
+    raise_report_dock,
     register_dock,
     set_global_dock_side,
+    sync_nav_buttons,
 )
-from .export_report import default_export_dir, export_report, reveal_in_file_manager
+from .export_report import (
+    default_export_dir,
+    export_env_dir,
+    export_report,
+    reveal_in_file_manager,
+    timestamped_stem,
+)
+from .nav_history import HISTORY
+from .prefs import load_prefs, save_prefs
 from .graphs import CHARTJS_VERSION, collect_graph_payload, chartjs_dir
 from .lesson_pdf import export_lesson_pdf
 from .local_agg import (
@@ -177,6 +192,30 @@ else:  # pragma: no cover
     _NarrowReportWeb = None
 
 
+if QWebEnginePage is not None:
+    class _ReportPage(QWebEnginePage):
+        def acceptNavigationRequest(self, url, nav_type, is_main_frame):  # noqa: ANN001
+            try:
+                from aqt.qt import QUrl as _QUrl
+
+                q = url if hasattr(url, "scheme") else _QUrl(url)
+                scheme = (q.scheme() or "").lower()
+            except Exception:
+                return True
+            if scheme == "grok-anki":
+                try:
+                    _handle_jump_url(q)
+                except Exception:
+                    pass
+                return False
+            try:
+                return super().acceptNavigationRequest(url, nav_type, is_main_frame)
+            except Exception:
+                return True
+else:  # pragma: no cover
+    _ReportPage = None
+
+
 def _sync_action(visible: bool) -> None:
     if _action is not None:
         _action.setChecked(visible)
@@ -207,6 +246,7 @@ def _env_first(*names: str) -> str:
 
 def _auto_env() -> bool:
     keys = (
+        "GROK_ANKI_BEAT13_AUTO",
         "GROK_ANKI_BEAT12_AUTO",
         "GROK_ANKI_BEAT11_AUTO",
         "GROK_ANKI_BEAT10_AUTO",
@@ -309,12 +349,14 @@ def _write_lesson_dump(
 
 
 def _mark_updated() -> str:
-    """Quiet dock-title courtesy line. No in-panel status widget, no yellow flash."""
+    """Quiet refresh stamp. Tab title stays 'Report' (time lives in HTML)."""
     ts = datetime.now().strftime("%H:%M:%S")
-    line = status_line(ts)
     if _dock is not None:
-        _dock.setWindowTitle(line)
-    return line
+        try:
+            _dock.setWindowTitle(DOCK_TITLE)
+        except Exception:
+            pass
+    return ts
 
 
 def _set_report_text(plain: str, rich: str | None = None) -> None:
@@ -357,6 +399,20 @@ def _style_primary(btn: QPushButton) -> None:
         pass
 
 
+def _style_mode_button(btn: QPushButton) -> None:
+    apply_narrow_policy(btn)
+    try:
+        f = btn.font()
+        f.setBold(True)
+        btn.setFont(f)
+    except Exception:
+        pass
+    try:
+        btn.setStyleSheet(MODE_BUTTON_QSS)
+    except Exception:
+        pass
+
+
 def _style_secondary(btn: QPushButton) -> None:
     apply_narrow_policy(btn)
     try:
@@ -383,6 +439,10 @@ def _allow_wrap(text) -> None:
 
         # WordWrap + <wbr> at ::. Letter-wrap was stacking Card mix and orphaning ).
         text.setWordWrapMode(QTextOption.WrapMode.WordWrap)
+    except Exception:
+        pass
+    try:
+        text.setStyleSheet(TEXT_SCROLL_QSS)
     except Exception:
         pass
     try:
@@ -514,7 +574,8 @@ def _lesson_dump_paths() -> set[str]:
 
 def _chrome_sidecar_path() -> str:
     dest = (
-        os.environ.get("GROK_ANKI_BEAT12_CHROME_DUMP")
+        os.environ.get("GROK_ANKI_BEAT13_CHROME_DUMP")
+        or os.environ.get("GROK_ANKI_BEAT12_CHROME_DUMP")
         or os.environ.get("GROK_ANKI_BEAT11_CHROME_DUMP")
         or os.environ.get("GROK_ANKI_BEAT10_CHROME_DUMP")
         or ""
@@ -543,6 +604,7 @@ def _write_dump() -> None:
     # Never write to GROK_ANKI_BEAT10_DUMP or GROK_ANKI_BEAT9B_DUMP.
     _write_chrome_sidecar()
     dump = _env_first(
+        "GROK_ANKI_BEAT13_DUMP",
         "GROK_ANKI_BEAT12_DUMP",
         "GROK_ANKI_BEAT11_DUMP",
         "GROK_ANKI_BEAT9_DUMP",
@@ -555,6 +617,7 @@ def _write_dump() -> None:
         return
     try:
         if _env_first(
+            "GROK_ANKI_BEAT13_DUMP",
             "GROK_ANKI_BEAT12_DUMP",
             "GROK_ANKI_BEAT11_DUMP",
             "GROK_ANKI_BEAT9_DUMP",
@@ -593,7 +656,8 @@ def refresh() -> None:
             payload = None
             _last_graphs_source = "fallback"
         try:
-            rich = format_report_html(report, graphs=payload)
+            ts = datetime.now().strftime("%H:%M:%S")
+            rich = format_report_html(report, graphs=payload, refreshed=ts)
         except Exception:
             rich = None
         _set_report_text(plain, rich)
@@ -608,7 +672,122 @@ def _set_mode(mode: str) -> None:
     global _mode
     _mode = mode
     _sync_mode_buttons()
+    try:
+        raise_report_dock()
+    except Exception:
+        pass
     refresh()
+
+
+def _set_mode_visible(mode: str) -> None:
+    dock = _ensure_dock()
+    dock.setVisible(True)
+    _sync_action(True)
+    _set_mode(mode)
+
+
+def _id_for_deck_name(col, name: str):
+    """Resolve did without creating a deck. decks.id() may create — avoid it."""
+    decks = getattr(col, "decks", None)
+    if decks is None:
+        return None
+    fn = getattr(decks, "id_for_name", None)
+    if callable(fn):
+        try:
+            did = fn(name)
+            if did:
+                return did
+        except Exception:
+            pass
+    by_name = getattr(decks, "by_name", None)
+    if callable(by_name):
+        try:
+            d = by_name(name)
+            if isinstance(d, dict) and d.get("id"):
+                return d.get("id")
+            ident = getattr(d, "id", None) if d is not None else None
+            if ident:
+                return ident
+        except Exception:
+            pass
+    return None
+
+
+def jump_to_deck(name: str, *, push: bool = True) -> None:
+    """Select that deck (Anki curDeck write) and run This deck. Not a note write."""
+    text = (name or "").strip()
+    if not text:
+        return
+    col = getattr(mw, "col", None)
+    if col is not None:
+        did = _id_for_deck_name(col, text)
+        if did:
+            try:
+                col.decks.select(did)
+            except Exception:
+                pass
+            try:
+                if getattr(mw, "state", "") == "deckBrowser":
+                    mw.deckBrowser.refresh()
+            except Exception:
+                pass
+    if push:
+        HISTORY.push(text)
+        sync_nav_buttons()
+    _open_this_deck(push=False)
+
+
+def nav_back() -> None:
+    name = HISTORY.back()
+    sync_nav_buttons()
+    if name:
+        jump_to_deck(name, push=False)
+
+
+def nav_forward() -> None:
+    name = HISTORY.forward()
+    sync_nav_buttons()
+    if name:
+        jump_to_deck(name, push=False)
+
+
+def _handle_jump_url(url) -> None:
+    from urllib.parse import parse_qs, unquote, urlparse
+
+    raw = ""
+    try:
+        raw = url.toString() if hasattr(url, "toString") else str(url)
+    except Exception:
+        raw = str(url)
+    blob = " ".join(
+        [
+            raw,
+            getattr(url, "host", lambda: "")() if callable(getattr(url, "host", None)) else "",
+            getattr(url, "path", lambda: "")() if callable(getattr(url, "path", None)) else "",
+        ]
+    ).lower()
+    if "jump" not in blob:
+        return
+    query = ""
+    try:
+        query = url.query() if hasattr(url, "query") else ""
+    except Exception:
+        query = ""
+    parsed = urlparse(raw)
+    qs = parse_qs(query or parsed.query or "")
+    deck = ""
+    if "deck" in qs and qs["deck"]:
+        deck = unquote(qs["deck"][0] or "")
+    if not deck:
+        try:
+            for k, v in url.queryItems():
+                if k == "deck":
+                    deck = unquote(v or "")
+                    break
+        except Exception:
+            pass
+    if deck:
+        QTimer.singleShot(0, lambda d=deck: jump_to_deck(d))
 
 
 def _dump_chart_pngs() -> None:
@@ -618,10 +797,13 @@ def _dump_chart_pngs() -> None:
     page = getattr(_view, "page", lambda: None)()
     if page is None or not hasattr(page, "runJavaScript"):
         return
-    dest_dir = _env_first("GROK_ANKI_BEAT12_GRAPH_DIR")
+    dest_dir = _env_first("GROK_ANKI_BEAT13_GRAPH_DIR", "GROK_ANKI_BEAT12_GRAPH_DIR")
     if not dest_dir:
-        dump = os.environ.get("GROK_ANKI_BEAT12_DUMP") or os.environ.get(
-            "GROK_ANKI_BEAT12_PROOF"
+        dump = (
+            os.environ.get("GROK_ANKI_BEAT13_DUMP")
+            or os.environ.get("GROK_ANKI_BEAT13_PROOF")
+            or os.environ.get("GROK_ANKI_BEAT12_DUMP")
+            or os.environ.get("GROK_ANKI_BEAT12_PROOF")
         )
         dest_dir = str(Path(dump).parent) if dump else "out"
     names = {
@@ -672,6 +854,7 @@ def _dump_chart_pngs() -> None:
 def _grab_proof(path: str | None = None) -> None:
     """AUTO prove: grab mw after optional narrow resize. No collection writes."""
     dest_s = path or _env_first(
+        "GROK_ANKI_BEAT13_PROOF",
         "GROK_ANKI_BEAT12_PROOF",
         "GROK_ANKI_BEAT11_PROOF",
         "GROK_ANKI_BEAT10_PROOF",
@@ -689,8 +872,13 @@ def _grab_proof(path: str | None = None) -> None:
         if _dock is not None:
             _dock.setVisible(True)
             _dock.raise_()
+            try:
+                raise_report_dock()
+            except Exception:
+                pass
         narrow_on = (
-            os.environ.get("GROK_ANKI_BEAT12_NARROW") == "1"
+            os.environ.get("GROK_ANKI_BEAT13_NARROW") == "1"
+            or os.environ.get("GROK_ANKI_BEAT12_NARROW") == "1"
             or os.environ.get("GROK_ANKI_BEAT11_NARROW") == "1"
             or os.environ.get("GROK_ANKI_BEAT9_NARROW") == "1"
             or _beat9()
@@ -734,7 +922,10 @@ def _grab_proof(path: str | None = None) -> None:
 
 
 def export_current() -> None:
-    """Write PDF with graphs (md/json sidecar), then open the folder."""
+    """Write PDF with graphs (md/json sidecar), then open the folder.
+
+    Interactive: QFileDialog every time. AUTO / BEAT*_EXPORT_DIR skips the dialog.
+    """
     global _last_pdf_path, _last_pdf_method, _last_graphs_source
     col = getattr(mw, "col", None)
     if col is None:
@@ -742,15 +933,43 @@ def export_current() -> None:
         return
     try:
         report = _current_report()
-        dest = default_export_dir(anki_base=_anki_base())
         payload = None
         try:
             payload = collect_graph_payload(col, report)
             _last_graphs_source = payload.source
         except Exception:
             payload = None
-        html = format_report_html(report, lesson=_last_lesson, graphs=payload)
-        result = export_report(report, dest, lesson=_last_lesson, html=html)
+        ts = datetime.now().strftime("%H:%M:%S")
+        html = format_report_html(
+            report, lesson=_last_lesson, graphs=payload, refreshed=ts
+        )
+        skip_dialog = _auto_env() or bool(export_env_dir())
+        if skip_dialog:
+            dest = default_export_dir(anki_base=_anki_base())
+            result = export_report(report, dest, lesson=_last_lesson, html=html)
+        else:
+            from aqt.qt import QFileDialog
+
+            prefs = load_prefs(_anki_base())
+            last = (prefs.get("last_export_dir") or "").strip()
+            start = Path(last) if last else default_export_dir(anki_base=_anki_base())
+            suggested = str(start / (timestamped_stem() + ".pdf"))
+            chosen, _filt = QFileDialog.getSaveFileName(
+                mw, "Export Grok Tutor report", suggested, "PDF (*.pdf)"
+            )
+            if not chosen:
+                return
+            pdf_path = Path(chosen)
+            if pdf_path.suffix.lower() != ".pdf":
+                pdf_path = pdf_path.with_suffix(".pdf")
+            save_prefs(_anki_base(), {"last_export_dir": str(pdf_path.parent)})
+            result = export_report(
+                report,
+                pdf_path.parent,
+                lesson=_last_lesson,
+                html=html,
+                pdf_path=pdf_path,
+            )
     except Exception as e:
         tooltip(f"Export failed: {type(e).__name__}", period=5000)
         return
@@ -836,6 +1055,12 @@ def open_lesson() -> None:
 
         lesson = build_lesson_prompt(report, _loader, pool=pool)
         hint = f"Lesson: {lesson.sent} fronts copied — paste Lesson (Ctrl+V)"
+        try:
+            from . import grok_pane as _gp
+
+            _gp.schedule_paste(lesson.prompt)
+        except Exception:
+            pass
         result = open_clipboard_bare(lesson.prompt, hint=hint)
     except Exception as e:
         tooltip(f"Lesson failed: {type(e).__name__}", period=5000)
@@ -853,7 +1078,8 @@ def open_lesson() -> None:
     _last_report = report
     try:
         plain = format_report(report).rstrip() + "\n\n" + format_lesson_plain(lesson)
-        rich = format_report_html(report, lesson=lesson)
+        ts = datetime.now().strftime("%H:%M:%S")
+        rich = format_report_html(report, lesson=lesson, refreshed=ts)
         _set_report_text(plain, rich)
     except Exception:
         pass
@@ -865,7 +1091,7 @@ def open_lesson() -> None:
     try:
         from . import grok_pane
 
-        grok_pane.focus_pane()
+        grok_pane.focus_pane(enlarge=True)
     except Exception:
         pass
     _dump_beat9b(result, lesson)
@@ -907,7 +1133,8 @@ def _make_report_webview(parent):
             profile.setCachePath(str(storage / "cache"))
         except Exception:
             pass
-        page = QWebEnginePage(profile, view)
+        page_cls = _ReportPage if _ReportPage is not None else QWebEnginePage
+        page = page_cls(profile, view)
         try:
             from aqt.qt import QColor
 
@@ -948,10 +1175,14 @@ def _ensure_dock() -> QDockWidget:
 
     title_row = QHBoxLayout()
     title_row.setSpacing(4)
+    # Locals must not shadow module nav_back()/nav_forward() (UnboundLocalError).
+    btn_back, btn_fwd = make_nav_buttons(body, nav_back, nav_forward)
     grok_btn = _mk_btn(body, BTN_GROK, TIP_GROK, "grok_anki_open_grok", open_in_grok)
     _style_secondary(grok_btn)
     refresh_btn = _mk_btn(body, BTN_REFRESH, TIP_REFRESH, "grok_anki_refresh", refresh)
     _style_secondary(refresh_btn)
+    title_row.addWidget(btn_back)
+    title_row.addWidget(btn_fwd)
     title_row.addWidget(grok_btn)
     title_row.addStretch(1)
     title_row.addWidget(refresh_btn)
@@ -966,14 +1197,14 @@ def _ensure_dock() -> QDockWidget:
     lib_btn.setCheckable(True)
     lib_btn.setChecked(_mode == MODE_COLLECTION)
     qconnect(lib_btn.clicked, lambda _=False: _set_mode(MODE_COLLECTION))
-    _style_primary(lib_btn)
+    _style_mode_button(lib_btn)
     deck_btn = QPushButton(BTN_THIS_DECK, body)
     deck_btn.setObjectName("grok_anki_this_deck")
     deck_btn.setToolTip(TIP_THIS_DECK)
     deck_btn.setCheckable(True)
     deck_btn.setChecked(_mode == MODE_DECK)
-    qconnect(deck_btn.clicked, lambda _=False: _set_mode(MODE_DECK))
-    _style_primary(deck_btn)
+    qconnect(deck_btn.clicked, lambda _=False: _open_this_deck())
+    _style_mode_button(deck_btn)
     if QButtonGroup is not None:
         mode_grp = QButtonGroup(body)
         mode_grp.setExclusive(True)
@@ -1026,16 +1257,32 @@ def _toggle(checked: bool) -> None:
     dock = _ensure_dock()
     dock.setVisible(checked)
     if checked:
+        try:
+            raise_report_dock()
+        except Exception:
+            pass
         refresh()
 
 
-def _open_this_deck() -> None:
+def _open_this_deck(*, push: bool = True) -> None:
     global _mode
     _mode = MODE_DECK
     dock = _ensure_dock()
     dock.setVisible(True)
     _sync_action(True)
     _sync_mode_buttons()
+    try:
+        raise_report_dock()
+    except Exception:
+        pass
+    if push:
+        col = getattr(mw, "col", None)
+        if col is not None:
+            try:
+                HISTORY.push(current_deck_name(col))
+                sync_nav_buttons()
+            except Exception:
+                pass
     refresh()
 
 
@@ -1066,6 +1313,21 @@ def setup() -> None:
     add_tutor_action(action, MENU_REPORT)
     _action = action
 
+    coll_action = QAction(MENU_COLLECTION, mw)
+    coll_action.setToolTip(TIP_COLLECTION)
+    qconnect(coll_action.triggered, lambda _=False: _set_mode_visible(MODE_COLLECTION))
+    add_tutor_action(coll_action, MENU_COLLECTION)
+
+    export_action = QAction(MENU_EXPORT, mw)
+    export_action.setToolTip(TIP_EXPORT)
+    qconnect(export_action.triggered, lambda _=False: export_current())
+    add_tutor_action(export_action, MENU_EXPORT)
+
+    lesson_action = QAction(MENU_LESSON, mw)
+    lesson_action.setToolTip(TIP_LESSON)
+    qconnect(lesson_action.triggered, lambda _=False: open_lesson())
+    add_tutor_action(lesson_action, MENU_LESSON)
+
     deck_action = QAction(MENU_THIS_DECK, mw)
     deck_action.setToolTip(TIP_THIS_DECK_ACTION)
     qconnect(deck_action.triggered, lambda _=False: _open_this_deck())
@@ -1082,8 +1344,10 @@ def setup() -> None:
     auto_beat10 = os.environ.get("GROK_ANKI_BEAT10_AUTO") == "1"
     auto_beat11 = os.environ.get("GROK_ANKI_BEAT11_AUTO") == "1"
     auto_beat12 = os.environ.get("GROK_ANKI_BEAT12_AUTO") == "1"
+    auto_beat13 = os.environ.get("GROK_ANKI_BEAT13_AUTO") == "1"
     auto_proof = bool(
         _env_first(
+            "GROK_ANKI_BEAT13_PROOF",
             "GROK_ANKI_BEAT12_PROOF",
             "GROK_ANKI_BEAT11_PROOF",
             "GROK_ANKI_BEAT10_PROOF",
@@ -1095,6 +1359,7 @@ def setup() -> None:
         ).strip()
     )
     mode_env = _env_first(
+        "GROK_ANKI_BEAT13_MODE",
         "GROK_ANKI_BEAT12_MODE",
         "GROK_ANKI_BEAT11_MODE",
         "GROK_ANKI_BEAT10_MODE",
@@ -1117,6 +1382,7 @@ def setup() -> None:
         or auto_beat10
         or auto_beat11
         or auto_beat12
+        or auto_beat13
         or auto_proof
     ):
         from aqt import gui_hooks
@@ -1134,9 +1400,8 @@ def setup() -> None:
                 open_in_grok()
             if auto_beat9b or auto_beat10:
                 open_lesson()
-            if auto_beat5 or auto_beat7 or auto_beat8 or auto_beat9 or auto_beat10 or auto_beat11 or auto_beat12:
-                export_current()
             delay_raw = _env_first(
+                "GROK_ANKI_BEAT13_PROOF_DELAY_MS",
                 "GROK_ANKI_BEAT12_PROOF_DELAY_MS",
                 "GROK_ANKI_BEAT11_PROOF_DELAY_MS",
                 "GROK_ANKI_BEAT10_PROOF_DELAY_MS",
@@ -1145,7 +1410,7 @@ def setup() -> None:
                 "GROK_ANKI_BEAT8_PROOF_DELAY_MS",
                 "GROK_ANKI_BEAT7_PROOF_DELAY_MS",
                 "GROK_ANKI_BEAT5_PROOF_DELAY_MS",
-            ) or ("2000" if auto_beat12 else "800")
+            ) or ("2000" if (auto_beat12 or auto_beat13) else "800")
             try:
                 delay = int(delay_raw)
             except ValueError:
@@ -1157,8 +1422,25 @@ def setup() -> None:
             ) == "1" or (auto_beat7 and os.environ.get("GROK_ANKI_BEAT7_FLOAT") == "1")
             if float_on:
                 QTimer.singleShot(max(0, delay) + 400, _float_then_grab)
-            if auto_beat9 or auto_beat9b or auto_beat10 or auto_beat11 or auto_beat12:
+            if auto_beat9 or auto_beat9b or auto_beat10 or auto_beat11 or auto_beat12 or auto_beat13:
                 extra = 400 if float_on else 0
                 QTimer.singleShot(max(0, delay) + extra + 2200, mw.close)
+            # Export AFTER scheduling proof/close so printToPdf cannot block AUTO prove.
+            if auto_beat5 or auto_beat7 or auto_beat8 or auto_beat9 or auto_beat10 or auto_beat11 or auto_beat12 or auto_beat13:
+                def _auto_export() -> None:
+                    try:
+                        export_current()
+                    except Exception as e:
+                        try:
+                            _mk = os.environ.get("GROK_ANKI_BEAT13_DUMP")
+                            if _mk:
+                                from pathlib import Path as _P
+                                _P(_mk).write_text(
+                                    f"export failed: {type(e).__name__}: {e}\n",
+                                    encoding="utf-8",
+                                )
+                        except Exception:
+                            pass
+                QTimer.singleShot(400, _auto_export)
 
         gui_hooks.main_window_did_init.append(_auto_open)

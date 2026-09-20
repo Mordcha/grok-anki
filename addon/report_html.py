@@ -3,9 +3,8 @@
 Scores stay under the hood. Tiers are the words strong / watch / weak / new.
 Labels are escaped so note-field HTML cannot leak into the dock.
 
-Beat 12 renderer: **Chart.js** (vendored MIT) pie + FSRS histograms in a
-QWebEngineView. CSS/SVG table bars are leftover only — not Ship for Card
-counts / Stability / Retrievability / Difficulty.
+Beat 13 renderer: **Chart.js** (vendored MIT) pie + FSRS histograms +
+tier mix / future due / due soon. CSS/SVG table bars are leftover only.
 """
 
 from __future__ import annotations
@@ -19,6 +18,7 @@ import zlib
 from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass
+from urllib.parse import quote
 
 from .grouping import (
     compact_labels,
@@ -44,6 +44,9 @@ from .local_agg import (
     collection_cap_header,
     has_review_signal,
 )
+
+DUE_SOON_LIMIT = 10
+_TIER_TREE_ORDER = {"weak": 0, "watch": 1, "strong": 2, "new": 3, "error": 4}
 
 # Named in the Beat 12 gate. CSS/SVG bars are not Ship for the four graphs.
 CHART_RENDERER = "chartjs"
@@ -256,6 +259,83 @@ def due_load_bars(clusters: Sequence[Cluster]) -> list[tuple[str, float]]:
         for c in clusters
         if c.error is None and c.count > 0
     ]
+
+
+def due_soon_top(clusters: Sequence[Cluster], limit: int = DUE_SOON_LIMIT) -> list[Cluster]:
+    """Soonest/most urgent due-load rows, capped (default 10)."""
+    rows = [
+        c
+        for c in clusters
+        if c.error is None and c.count > 0 and float(c.due_load) > 0
+    ]
+    rows.sort(
+        key=lambda c: (
+            -float(c.overdue_frac),
+            -int(c.due_today),
+            -float(c.due_load),
+            -int(c.due_week),
+        )
+    )
+    cap = max(0, int(limit))
+    return rows[:cap]
+
+
+def combined_cluster(clusters: Sequence[Cluster], *, label: str = "") -> Cluster:
+    """Rollup of sampled children+parent. Sums counts/horizon; weighted means."""
+    rows = [c for c in clusters if c.error is None]
+    shown = label or (rows[0].label if rows else "combined")
+    if not rows:
+        return Cluster(
+            query="",
+            label=shown,
+            count=0,
+            sampled=0,
+            dueish=0,
+            mean_ease=0.0,
+            mean_lapses=0.0,
+            mean_interval=0.0,
+        )
+    n = sum(int(c.count) for c in rows)
+    sampled = sum(int(c.sampled) for c in rows)
+    dueish = sum(int(c.dueish) for c in rows)
+    weight = n if n else 1
+
+    def wmean(attr: str) -> float:
+        return sum(float(getattr(c, attr) or 0) * int(c.count) for c in rows) / weight
+
+    due_overdue = sum(int(c.due_overdue) for c in rows)
+    due_today = sum(int(c.due_today) for c in rows)
+    due_week = sum(int(c.due_week) for c in rows)
+    due_month = sum(int(c.due_month) for c in rows)
+    due_later = sum(int(c.due_later) for c in rows)
+    due_load = (dueish / sampled) if sampled else 0.0
+    overdue_frac = (due_overdue / sampled) if sampled else 0.0
+    return Cluster(
+        query="",
+        label=shown,
+        count=n,
+        sampled=sampled,
+        dueish=dueish,
+        mean_ease=wmean("mean_ease"),
+        mean_lapses=wmean("mean_lapses"),
+        mean_interval=wmean("mean_interval"),
+        mean_reps=wmean("mean_reps"),
+        due_load=due_load,
+        overdue_frac=overdue_frac,
+        n_new=sum(int(c.n_new) for c in rows),
+        n_learn=sum(int(c.n_learn) for c in rows),
+        n_relearn=sum(int(c.n_relearn) for c in rows),
+        n_young=sum(int(c.n_young) for c in rows),
+        n_mature=sum(int(c.n_mature) for c in rows),
+        mean_difficulty=wmean("mean_difficulty"),
+        mean_stability=wmean("mean_stability"),
+        mean_retrievability=wmean("mean_retrievability"),
+        due_overdue=due_overdue,
+        due_today=due_today,
+        due_week=due_week,
+        due_month=due_month,
+        due_later=due_later,
+    )
 
 
 def card_mix_counts(clusters: Sequence[Cluster]) -> list[tuple[str, int]]:
@@ -737,49 +817,162 @@ def _section(title: str, clusters: Sequence[Cluster], *, signal: bool) -> str:
     return "\n".join(parts)
 
 
-def _scope_line(report: Report) -> str:
+def _scope_line(report: Report, *, refreshed: str | None = None) -> str:
+    parts: list[str] = []
     if report.mode == MODE_DECK:
         name = report.scope or "current deck"
-        extra = ""
-        if report.breakdown == BREAKDOWN_SUBDECK:
-            extra = (
-                ' <i style="white-space:nowrap;">(includes&nbsp;subdecks)</i>'
-            )
-        return (
-            '<p><b style="white-space:nowrap;">This deck:</b> '
-            f"{_deck_name_html(name)}{extra}</p>"
+        parts.append(
+            f'<h2 class="grok-deck-title" title="{_esc(name)}">'
+            f"{_deck_name_html(name)}</h2>"
         )
-    copy = collection_cap_header()
-    return f"<p><b>Collection</b></p>\n<p>{_esc(copy)}</p>"
+        if report.breakdown == BREAKDOWN_SUBDECK:
+            parts.append('<p class="grok-deck-sub"><i>(includes subdecks)</i></p>')
+    else:
+        parts.append('<h2 class="grok-deck-title">Collection</h2>')
+        parts.append(f'<p class="grok-deck-sub">{_esc(collection_cap_header())}</p>')
+    if refreshed:
+        from .chrome import refresh_line
+
+        parts.append(f'<p class="grok-refresh">{_esc(refresh_line(refreshed))}</p>')
+    return "\n".join(parts)
+
+
+def _jump_anchor(deck_name: str) -> str:
+    href = f"grok-anki:jump?deck={quote(deck_name or '', safe='')}"
+    return (
+        f'<a class="grok-jump" href="{_esc(href)}" title="This deck" '
+        'onclick="event.stopPropagation()">↗️</a>'
+    )
+
+
+def _summary_row(
+    cluster: Cluster,
+    *,
+    shown: str | None = None,
+    jump: bool = False,
+) -> str:
+    name = _label_html(cluster.label, shown=shown)
+    bits = [f'<span class="grok-summary-name">{name}</span>']
+    if cluster.error:
+        bits.append(_tier_badge("error"))
+    else:
+        bits.append(_tier_badge(cluster_tier(cluster)))
+        if cluster.mean_difficulty > 0:
+            bits.append(f'<span class="grok-ds">D {cluster.mean_difficulty:.1f}</span>')
+        if cluster.mean_stability > 0:
+            bits.append(f'<span class="grok-ds">S {cluster.mean_stability:.1f}d</span>')
+    if jump and cluster.label:
+        bits.append(_jump_anchor(cluster.label))
+    return f'<summary class="grok-summary">{"".join(bits)}</summary>'
+
+
+def _node_html(
+    cluster: Cluster,
+    *,
+    shown: str | None = None,
+    jump: bool = False,
+    open_: bool = False,
+    extra_inner: str = "",
+    css_class: str = "grok-node",
+) -> str:
+    open_attr = " open" if open_ else ""
+    if cluster.error:
+        inner = f"<p>error={_esc(cluster.error)}</p>"
+    else:
+        inner = _cluster_block(cluster, show_title=False, shown=shown)
+    return (
+        f'<details class="{_esc(css_class)}"{open_attr}>'
+        f"{_summary_row(cluster, shown=shown, jump=jump)}"
+        f'<div class="grok-node-body">{inner}{extra_inner}</div>'
+        "</details>"
+    )
+
+
+def _sorted_tree_clusters(clusters: Sequence[Cluster]) -> list[Cluster]:
+    return sorted(
+        [c for c in clusters if c.error is None],
+        key=lambda c: (
+            _TIER_TREE_ORDER.get(cluster_tier(c), 9),
+            (display_cluster_label(c.label) or c.label).lower(),
+        ),
+    )
+
+
+def _tree_html(report: Report) -> str:
+    """One expandable <details> tree. No Strengths/Weaknesses H2."""
+    clusters = list(report.clusters)
+    signal = has_review_signal(clusters)
+    note = "" if signal else "<p>(no review signal yet)</p>"
+    if report.breakdown == BREAKDOWN_SUBDECK:
+        scope_leaf = leaf_deck_label(report.scope) if report.scope else ""
+        shown_map = _compact_shown(clusters)
+        children = [
+            c
+            for c in clusters
+            if not (scope_leaf and _cluster_leaf(c) == scope_leaf)
+        ]
+        root = combined_cluster(clusters, label=report.scope or "This deck")
+        child_bits: list[str] = []
+        for c in children:
+            child_bits.append(
+                _node_html(
+                    c,
+                    shown=shown_map.get(c.label),
+                    jump=True,
+                    open_=False,
+                )
+            )
+        extra = ""
+        if child_bits:
+            extra = '<div class="grok-children">' + "".join(child_bits) + "</div>"
+        return (
+            '<section class="grok-tree">'
+            + note
+            + _node_html(
+                root,
+                shown=leaf_deck_label(root.label) or root.label,
+                jump=False,
+                open_=True,
+                extra_inner=extra,
+                css_class="grok-node grok-node-root",
+            )
+            + "</section>"
+        )
+    ordered = _sorted_tree_clusters(clusters)
+    if not ordered:
+        msg = "(no review signal yet)" if not signal else "(none)"
+        return f'<section class="grok-tree"><p>{msg}</p></section>'
+    shown_map = _compact_shown(ordered)
+    jump = report.breakdown == BREAKDOWN_DECK
+    nodes = [
+        _node_html(
+            c,
+            shown=shown_map.get(c.label),
+            jump=jump and not is_schema_tag_label(c.label),
+            open_=False,
+        )
+        for c in ordered
+    ]
+    return (
+        '<section class="grok-tree">'
+        + note
+        + '<div class="grok-tree-grid">'
+        + "".join(nodes)
+        + "</div></section>"
+    )
 
 
 def _subdeck_details(clusters: Sequence[Cluster], *, scope: str = "") -> str:
-    """Per-child subdecks. Omit rows that only restate the parent leaf title."""
-    if not clusters:
-        return ""
-    scope_leaf = leaf_deck_label(scope) if scope else ""
-    shown_map = _compact_shown(clusters)
-
-    def _leaf(c: Cluster) -> str:
-        return leaf_deck_label(c.label) or c.label
-
-    children = [c for c in clusters if not (scope_leaf and _leaf(c) == scope_leaf)]
-    if not children:
-        return ""
-    parts = ["<h2>Subdecks</h2>"]
-    for c in children:
-        if c.error:
-            inner = f"<p>error={_esc(c.error)}</p>"
-        else:
-            inner = _cluster_block(c, show_title=False, shown=shown_map.get(c.label))
-        heading = _label_html(c.label, shown=shown_map.get(c.label))
-        parts.append(
-            "<details open>"
-            f"<summary><h3>{heading}</h3></summary>"
-            f"{inner}"
-            "</details>"
-        )
-    return "\n".join(parts)
+    """Back-compat wrapper. Beat 13 tree is `_tree_html`."""
+    report = Report(
+        clusters=list(clusters),
+        strengths=[],
+        weaknesses=[],
+        mode=MODE_DECK,
+        scope=scope,
+        breakdown=BREAKDOWN_SUBDECK,
+    )
+    return _tree_html(report)
 
 
 def _cluster_leaf(cluster: Cluster) -> str:
@@ -821,6 +1014,7 @@ _CHART_BOOT = """
   Chart.defaults.font.family = "sans-serif";
   Chart.defaults.font.size = 11;
   Chart.defaults.borderColor = "rgba(255,255,255,0.12)";
+  Chart.defaults.animation = false;
   var pie = data.pie || {};
   var pieCanvas = document.getElementById("grok-chart-pie");
   if (pieCanvas && pie.data && pie.data.length) {
@@ -833,6 +1027,8 @@ _CHART_BOOT = """
       options: {
         responsive: true,
         maintainAspectRatio: false,
+        animation: false,
+        resizeDelay: 50,
         plugins: {
           legend: {
             position: "bottom",
@@ -842,10 +1038,34 @@ _CHART_BOOT = """
       }
     });
   }
-  function hist(id, spec, fallbackColor) {
+  var tier = data.tier_mix || {};
+  var tierCanvas = document.getElementById("grok-chart-tier");
+  if (tierCanvas && tier.data && tier.data.length) {
+    new Chart(tierCanvas, {
+      type: "doughnut",
+      data: {
+        labels: tier.labels,
+        datasets: [{ data: tier.data, backgroundColor: tier.colors, borderWidth: 0 }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        animation: false,
+        resizeDelay: 50,
+        plugins: {
+          legend: {
+            position: "bottom",
+            labels: { color: "#e8e8e8", font: { size: 11 }, boxWidth: 10, padding: 6 }
+          }
+        }
+      }
+    });
+  }
+  function hist(id, spec, fallbackColor, tickLimit) {
     var c = document.getElementById(id);
     if (!c || !spec || !spec.data || !spec.data.length) { return; }
     var bg = spec.colors && spec.colors.length ? spec.colors : (fallbackColor || "#6baed6");
+    var maxTicks = tickLimit || 6;
     new Chart(c, {
       type: "bar",
       data: {
@@ -861,10 +1081,12 @@ _CHART_BOOT = """
       options: {
         responsive: true,
         maintainAspectRatio: false,
+        animation: false,
+        resizeDelay: 50,
         plugins: { legend: { display: false } },
         scales: {
           x: {
-            ticks: { color: "#c0c0c0", font: { size: 11 }, maxRotation: 0, autoSkip: true, maxTicksLimit: 6 },
+            ticks: { color: "#c0c0c0", font: { size: 11 }, maxRotation: 0, autoSkip: true, maxTicksLimit: maxTicks },
             grid: { color: "rgba(255,255,255,0.08)" },
             border: { color: "#888888" }
           },
@@ -878,14 +1100,51 @@ _CHART_BOOT = """
       }
     });
   }
-  hist("grok-chart-stability", data.stability, "#6baed6");
-  hist("grok-chart-retrievability", data.retrievability, "#74c476");
-  hist("grok-chart-difficulty", data.difficulty, "#fb6a4a");
+  hist("grok-chart-stability", data.stability, "#6baed6", 6);
+  hist("grok-chart-retrievability", data.retrievability, "#74c476", 6);
+  hist("grok-chart-difficulty", data.difficulty, "#fb6a4a", 6);
+  hist("grok-chart-future", data.future_due, "#5c9ce6", 5);
+  var soon = data.due_soon || {};
+  var soonCanvas = document.getElementById("grok-chart-due-soon");
+  if (soonCanvas && soon.data && soon.data.length) {
+    new Chart(soonCanvas, {
+      type: "bar",
+      data: {
+        labels: soon.labels,
+        datasets: [{ data: soon.data, backgroundColor: "#5c9ce6", borderWidth: 0 }]
+      },
+      options: {
+        indexAxis: "y",
+        responsive: true,
+        maintainAspectRatio: false,
+        animation: false,
+        resizeDelay: 50,
+        plugins: { legend: { display: false } },
+        scales: {
+          x: {
+            beginAtZero: true,
+            ticks: { color: "#c0c0c0", font: { size: 11 }, precision: 0, maxTicksLimit: 6 },
+            grid: { color: "rgba(255,255,255,0.08)" },
+            border: { color: "#888888" }
+          },
+          y: {
+            ticks: { color: "#c0c0c0", font: { size: 11 } },
+            grid: { color: "rgba(255,255,255,0.08)" },
+            border: { color: "#888888" }
+          }
+        }
+      }
+    });
+  }
   window.GROK_CHARTS_READY = true;
   window.GROK_CHART_RENDERER = "chartjs";
   window.GROK_GRAPHS_SOURCE = data.source || "";
   window.grokDumpCharts = function () {
-    var ids = ["grok-chart-pie", "grok-chart-stability", "grok-chart-retrievability", "grok-chart-difficulty"];
+    var ids = [
+      "grok-chart-pie", "grok-chart-stability", "grok-chart-retrievability",
+      "grok-chart-difficulty", "grok-chart-tier", "grok-chart-future",
+      "grok-chart-due-soon"
+    ];
     var out = {};
     ids.forEach(function (id) {
       var c = document.getElementById(id);
@@ -903,13 +1162,14 @@ def _pct_caption(prefix: str, value: float | None) -> str:
     return f"{_esc(prefix)} {value:.0f}%"
 
 
-def _graphs_html(payload: GraphPayload) -> str:
-    """Ship graphs: pie + FSRS histograms. Chart.js canvases, not CSS bars."""
+def _graphs_html(payload: GraphPayload, *, due_soon_heading_text: str = "Due soon") -> str:
+    """Ship graphs: pie + FSRS + tier mix / future due / due soon. Chart.js cards."""
     blob = json.dumps(payload.to_chart_dict(), ensure_ascii=False, separators=(",", ":"))
     blob = blob.replace("<", "\\u003c")
     parts: list[str] = [
         f'<h3>Card counts</h3>',
-        f'<div class="grok-chart-block grok-chart-pie-block" data-renderer="{CHART_RENDERER}">',
+        f'<div class="grok-chart-block grok-chart-card grok-chart-pie-block" '
+        f'data-renderer="{CHART_RENDERER}">',
         '<div class="grok-pie-wrap">',
         f'<canvas id="grok-chart-pie" class="grok-chart" data-chart="pie" '
         f'data-renderer="{CHART_RENDERER}" width="180" height="180"></canvas>',
@@ -926,17 +1186,22 @@ def _graphs_html(payload: GraphPayload) -> str:
         subtitle: str,
         caption: str,
         has: bool,
+        *,
+        height: int = 180,
+        wrap_style: str = "",
     ) -> None:
         if not has:
             return
         parts.append(f"<h3>{_esc(title)}</h3>")
         if subtitle:
             parts.append(f'<p class="grok-chart-caption">{_esc(subtitle)}</p>')
+        style = f' style="{wrap_style}"' if wrap_style else ""
         parts.append(
-            f'<div class="grok-chart-block grok-chart-hist-block" data-renderer="{CHART_RENDERER}">'
-            f'<div class="grok-hist-wrap">'
+            f'<div class="grok-chart-block grok-chart-card grok-chart-card-hist '
+            f'grok-chart-hist-block" data-renderer="{CHART_RENDERER}">'
+            f'<div class="grok-hist-wrap"{style}>'
             f'<canvas id="{canvas_id}" class="grok-chart" data-chart="{kind}" '
-            f'data-renderer="{CHART_RENDERER}" width="320" height="180"></canvas>'
+            f'data-renderer="{CHART_RENDERER}" width="320" height="{height}"></canvas>'
             f"</div></div>"
         )
         if caption:
@@ -982,6 +1247,47 @@ def _graphs_html(payload: GraphPayload) -> str:
         _pct_caption("Median difficulty:", payload.difficulty_avg),
         bool(payload.difficulty),
     )
+
+    parts.append("<h3>Tier mix</h3>")
+    if payload.tier_mix:
+        parts.append(
+            f'<div class="grok-chart-block grok-chart-card grok-chart-pie-block" '
+            f'data-renderer="{CHART_RENDERER}">'
+            '<div class="grok-pie-wrap">'
+            f'<canvas id="grok-chart-tier" class="grok-chart" data-chart="tier" '
+            f'data-renderer="{CHART_RENDERER}" width="180" height="180"></canvas>'
+            "</div></div>"
+        )
+    else:
+        parts.append("<p>(none)</p>")
+
+    parts.append("<h3>Future due</h3>")
+    # Chart.js: always emit the canvas, including empty/zero buckets.
+    parts.append(
+        f'<div class="grok-chart-block grok-chart-card grok-chart-card-hist '
+        f'grok-chart-hist-block" data-renderer="{CHART_RENDERER}">'
+        '<div class="grok-hist-wrap">'
+        f'<canvas id="grok-chart-future" class="grok-chart" data-chart="future" '
+        f'data-renderer="{CHART_RENDERER}" width="320" height="180"></canvas>'
+        "</div></div>"
+    )
+    if not payload.future_due:
+        parts.append("<p>(none)</p>")
+
+    parts.append(f"<h3>{_esc(due_soon_heading_text)}</h3>")
+    if payload.due_soon:
+        n = len(payload.due_soon)
+        h = max(120, 22 * n)
+        parts.append(
+            f'<div class="grok-chart-block grok-chart-card grok-chart-card-hist" '
+            f'data-renderer="{CHART_RENDERER}">'
+            f'<div class="grok-hist-wrap" style="height:{h}px;">'
+            f'<canvas id="grok-chart-due-soon" class="grok-chart" data-chart="due-soon" '
+            f'data-renderer="{CHART_RENDERER}" width="320" height="{h}"></canvas>'
+            "</div></div>"
+        )
+    else:
+        parts.append("<p>(none)</p>")
 
     try:
         js = chartjs_source()
@@ -1035,22 +1341,28 @@ def format_report_html(
     dark: bool | None = None,
     lesson=None,
     graphs: GraphPayload | None = None,
+    refreshed: str | None = None,
 ) -> str:
     """Rich local HTML. Never includes query strings, note fields, or card HTML.
 
     `lesson` is the in-panel Lesson artifact (privacy B: only after Lesson press).
-    Ship graphs are Chart.js canvases (pie + FSRS). Future due SVG is leftover.
+    Ship graphs are Chart.js canvases (pie + FSRS + leftover three).
     """
-    theme = apply_bar_theme(dark=dark)
-    signal = has_review_signal(report.clusters)
+    apply_bar_theme(dark=dark)
     mix = tier_mix_counts(report.clusters)
-    mix_items = [(name, n, _TIER_COLOR.get(name, "#616161")) for name, n in mix]
-    horizon = due_horizon_counts(report.clusters)
-    due = due_load_bars(report.clusters)
-    due_shown = compact_labels(
-        [display_cluster_label(lab) or lab for lab, _frac in due]
-    )
     payload = graphs if graphs is not None else fallback_from_report(report)
+    if CHART_RENDERER == "chartjs" and (
+        not payload.tier_mix or not payload.future_due or not payload.due_soon
+    ):
+        extra = fallback_from_report(report)
+        from dataclasses import replace as _replace
+
+        payload = _replace(
+            payload,
+            tier_mix=payload.tier_mix or extra.tier_mix,
+            future_due=payload.future_due or extra.future_due,
+            due_soon=payload.due_soon or extra.due_soon,
+        )
     css = report_css_source()
 
     parts = [
@@ -1064,72 +1376,13 @@ def format_report_html(
         "</head>",
         f'<body class="grok-report" data-renderer="{CHART_RENDERER}" '
         f'style="font-family: sans-serif; font-size: 13px;">',
-        "<h1>Grok Tutor report</h1>",
-        _scope_line(report),
+        _scope_line(report, refreshed=refreshed),
     ]
-    if mix_items:
+    if mix:
         badges = " ".join(_tier_badge(name) + f" {n}" for name, n in mix)
         parts.append(f"<p>{badges}</p>")
-    if report.breakdown == BREAKDOWN_SUBDECK:
-        parts.append(_subdeck_details(report.clusters, scope=report.scope or ""))
-    parts.append(_graphs_html(payload))
-    parts.extend(
-        [
-            "<h3>Tier mix</h3>",
-            _mix_chart(mix_items, alt="Tier mix", tier_badges=True)
-            if mix_items
-            else "<p>(none)</p>",
-            "<h3>Future due</h3>",
-        ]
-    )
-    if horizon:
-        h_items = [
-            (label, n, _DUE_COLOR.get(label, theme.fill)) for label, n in horizon
-        ]
-        parts.append(_vbar_chart(h_items, alt="Future due", empty=theme.empty))
-    else:
-        parts.append("<p>(none)</p>")
-    parts.append(f"<h3>{_esc(due_soon_heading(report))}</h3>")
-    if due:
-        rows = "".join(
-            _h_bar(label, frac, f"{frac:.0%}", theme, shown=shown)
-            for (label, frac), shown in zip(due, due_shown)
-        )
-        parts.append(
-            f'<table width="100%" cellspacing="2" cellpadding="2">{rows}</table>'
-        )
-    else:
-        parts.append("<p>(none)</p>")
-
-    parts.append(_section("Strengths", report.strengths, signal=signal))
-    weaknesses = deduped_weaknesses(report)
-    watch = [c for c in weaknesses if cluster_tier(c) == "watch"]
-    weak = [c for c in weaknesses if cluster_tier(c) == "weak"]
-    other_w = [c for c in weaknesses if cluster_tier(c) not in {"watch", "weak"}]
-    if watch or weak or other_w:
-        parts.append("<h2>Weaknesses</h2>")
-        if not signal:
-            parts.append("<p>(no review signal yet)</p>")
-        else:
-            if watch:
-                parts.append("<h3>Watch</h3>")
-                shown_map = _compact_shown(watch)
-                for c in watch:
-                    parts.append(_cluster_block(c, shown=shown_map.get(c.label)))
-            if weak:
-                parts.append("<h3>Weak</h3>")
-                shown_map = _compact_shown(weak)
-                for c in weak:
-                    parts.append(_cluster_block(c, shown=shown_map.get(c.label)))
-            if other_w:
-                shown_map = _compact_shown(other_w)
-                for c in other_w:
-                    parts.append(_cluster_block(c, shown=shown_map.get(c.label)))
-    elif report.weaknesses and not weaknesses:
-        parts.append("<h2>Weaknesses</h2>")
-        parts.append("<p>(listed under Subdecks)</p>")
-    else:
-        parts.append(_section("Weaknesses", weaknesses, signal=signal))
+    parts.append(_graphs_html(payload, due_soon_heading_text=due_soon_heading(report)))
+    parts.append(_tree_html(report))
 
     if lesson is not None:
         parts.append(format_lesson_html(lesson))

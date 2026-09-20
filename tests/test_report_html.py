@@ -22,10 +22,12 @@ from addon.report_html import (
     _stacked_bar,
     apply_bar_theme,
     card_mix_counts,
+    combined_cluster,
     deduped_weaknesses,
     due_horizon_counts,
     due_load_bars,
     due_soon_heading,
+    due_soon_top,
     format_lesson_html,
     format_report_html,
     html_looks_like_field_leak,
@@ -107,13 +109,15 @@ _LEAK = (
 
 def test_html_human_labels_and_framing():
     html = html_without_vendored_js(format_report_html(_pair_report()))
-    assert "Grok Tutor report" in html
+    assert "grok-report" in html
     assert "Average ease" in html
     assert "Lapses" in html
     assert "Interval" in html
     assert "Due soon" in html
-    assert "<h2>Strengths</h2>" in html
-    assert "<h2>Weaknesses</h2>" in html
+    assert "<h2>Strengths</h2>" not in html
+    assert "<h2>Weaknesses</h2>" not in html
+    assert "(listed under Subdecks)" not in html
+    assert "class=\"grok-tree\"" in html or "grok-tree" in html
     assert "strong" in html
     assert "weak" in html
     assert "ease 250" not in html
@@ -141,8 +145,12 @@ def test_html_charts_tier_mix_and_due_load():
     assert "Due soon by cluster" not in html
     assert "cluster" not in due_soon_heading(report)
     assert "grok-chart" in html
-    assert "grok-legend" in html
+    assert "grok-chart-card" in html
+    assert 'id="grok-chart-tier"' in html
+    assert 'id="grok-chart-future"' in html
+    assert 'id="grok-chart-due-soon"' in html
     assert "class=\"grok-badge" in html or "grok-badge" in html
+    assert "animation: false" in html or "animation:false" in html
     mix_cards = card_mix_counts(report.clusters)
     assert mix_cards
     names = {n for n, _ in mix_cards}
@@ -175,7 +183,7 @@ def test_html_charts_tier_mix_and_due_load():
     assert 'data-chart="pie"' in pie_block
 
 
-def test_html_future_due_is_vbar_svg():
+def test_html_future_due_is_chartjs_canvas():
     c = cluster_from_rows(
         "tag:Med::TOP200",
         4,
@@ -184,16 +192,11 @@ def test_html_future_due_is_vbar_svg():
     c = Cluster(**{**c.__dict__, "due_overdue": 2, "due_today": 3, "due_week": 1})
     html = format_report_html(Report(clusters=[c], strengths=[c], weaknesses=[]), dark=True)
     assert "<h3>Future due</h3>" in html
-    assert 'alt="Future due"' in html
-    assert 'height="72"' in html
+    assert 'id="grok-chart-future"' in html
     future = html.split("<h3>Future due</h3>", 1)[1].split("<h3>", 1)[0]
-    assert "<svg" in future
-    assert "<rect" in future
-    assert "Overdue" in future
-    assert "Today" in future
-    for svg in re.findall(r"<svg[\s\S]*?</svg>", future):
-        assert "Overdue" not in svg
-        assert "<text" not in svg
+    assert "<canvas" in future
+    assert "<svg" not in future
+    assert 'data-chart="future"' in future
 
 
 def test_html_no_in_segment_labels_stacked_svg():
@@ -237,10 +240,8 @@ def test_dark_bar_colors_not_near_white():
         for c in re.findall(r'fill="([^"]+)"', svg, flags=re.I):
             assert not is_near_white(c), c
     dark_html = format_report_html(_pair_report(), dark=True)
-    assert DARK_BARS.fill in dark_html or DARK_BARS.empty in dark_html
     assert "#eeeeee" not in dark_html.lower()
     light_html = format_report_html(_pair_report(), dark=False)
-    assert LIGHT_BARS.empty in light_html or LIGHT_BARS.fill in light_html
     assert "#eeeeee" not in light_html.lower()
     # Both Collection and This deck HTML use the same bar helpers.
     deck = Report(
@@ -278,10 +279,10 @@ def test_html_collection_vs_this_deck_scope():
         scope="Japanese Takoboto N2",
     )
     html = format_report_html(deck)
-    assert "This deck:" in html
     assert "Japanese Takoboto N2" in html
+    assert "grok-deck-title" in html
     assert "Library sample" not in html
-    assert "<b>Collection</b>" not in html
+    assert "<h2 class=\"grok-deck-title\">Collection</h2>" not in html
 
 
 def test_html_subdeck_details_sections():
@@ -307,27 +308,36 @@ def test_html_subdeck_details_sections():
     )
     html = format_report_html(report)
     assert "<details" in html
-    assert "<summary>" in html
-    assert "Subdecks" in html
+    assert "<summary" in html
     assert "Radiology" in html
     assert 'title="PA::Radiology"' in html
     assert "includes subdecks" in html or "includes&nbsp;subdecks" in html
     assert "Library sample" not in html
     assert "query=" not in html
     assert not html_looks_like_field_leak(html)
-    # Parent leftover (leaf == This deck) is omitted; child title is not repeated
-    # as heading + immediate inner title.
-    assert "<h2>Subdecks</h2>" in html
-    sub = html.split("<h2>Subdecks</h2>", 1)[1]
-    sub = sub.split("<h3>Card counts</h3>", 1)[0]
-    assert sub.count("<h3>") == 1
-    after_h3 = sub.split("</h3>", 1)[-1]
-    assert "<b>Radiology" not in after_h3
-    # Subdecks vs Weaknesses: same leaf is not listed twice.
+    assert "<h2>Subdecks</h2>" not in html
+    assert "<h2>Strengths</h2>" not in html
+    assert "<h2>Weaknesses</h2>" not in html
+    assert "(listed under Subdecks)" not in html
+    # Graphs sit ABOVE the tree. CSS `.grok-tree` is in <head>; match the body section.
+    body = html.split("</head>", 1)[-1]
+    pie_at = body.find('id="grok-chart-pie"')
+    tree_at = body.find('class="grok-tree"')
+    assert 0 < pie_at < tree_at
+    # Charts at top of the body (after the deck header).
+    header_at = body.find("grok-deck-title")
+    assert 0 <= header_at < pie_at
+    # Jump on the child, not javascript: / anki: / pycmd.
+    assert "grok-anki:jump?deck=" in html
+    assert "↗️" in html
+    assert "javascript:" not in html
+    assert "pycmd" not in html
+    # Parent leftover (leaf == This deck) is omitted as a child.
+    tree = html.split('class="grok-tree"', 1)[1]
+    assert tree.count("Radiology") >= 1
+    assert "<b>Radiology" not in tree.split("grok-children", 1)[-1][:400]
     assert deduped_weaknesses(report) == []
-    weak_sec = html.split("<h2>Weaknesses</h2>", 1)[-1]
-    assert "(listed under Subdecks)" in weak_sec
-    assert weak_sec.split("<h2>", 1)[0].count("Radiology") == 0
+    assert html.count("Radiology") >= 1
 
 
 def test_html_escapes_label_no_field_tag():
@@ -376,7 +386,7 @@ def test_html_leaf_deck_header_takoboto():
     assert 'title="' in html
     assert scope in html
     assert "#eeeeee" not in html.lower()
-    assert "This deck:" in html
+    assert "grok-deck-title" in html
     assert "includes subdecks" in html or "includes&nbsp;subdecks" in html
     # full tree is tooltip-only, not the visible This-deck text dump as the sole label
     assert html.count(scope) >= 1
@@ -417,8 +427,9 @@ def test_html_badges_and_prefix_strip():
     assert "Cardiovascular" in html
     assert "TOP200" in html
     assert "Med<wbr>::TOP200" in html or "Med::TOP200" in html
-    # Badge sits in a following row, not shoved off the title line.
-    assert re.search(r"<b>.*</b></td></tr>\s*<tr><td>.*grok-badge", html, flags=re.S)
+    # Collapsed summary carries the badge (not a separate Strengths H2).
+    assert "grok-summary" in html
+    assert "grok-badge" in html
 
 
 def test_html_due_soon_subdecks_heading():

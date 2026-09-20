@@ -56,3 +56,19 @@ def test_prefs_not_inside_web_profile(tmp_path):
     save_prefs(tmp_path, {"dock_side": "left"})
     assert not web.exists()
     assert pref.is_file()
+
+
+def test_last_export_dir_roundtrip_and_merge(tmp_path):
+    assert load_prefs(tmp_path)["last_export_dir"] == ""
+    export_dir = str(tmp_path / "exports")
+    save_prefs(tmp_path, {"dock_side": "left"})
+    save_prefs(tmp_path, {"last_export_dir": export_dir})
+    loaded = load_prefs(tmp_path)
+    assert loaded["dock_side"] == SIDE_LEFT
+    assert loaded["last_export_dir"] == export_dir
+    save_prefs(tmp_path, {"dock_side": "right"})
+    loaded = load_prefs(tmp_path)
+    assert loaded["dock_side"] == SIDE_RIGHT
+    assert loaded["last_export_dir"] == export_dir
+    data = json.loads((tmp_path / PREFS_FILENAME).read_text(encoding="utf-8"))
+    assert set(data) == {"dock_side", "last_export_dir"}

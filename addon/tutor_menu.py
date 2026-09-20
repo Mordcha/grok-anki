@@ -8,6 +8,7 @@ from aqt.qt import QAction, QMenu, qconnect
 from .chrome import (
     MENU_DOCK_LEFT,
     MENU_DOCK_RIGHT,
+    MENU_THIS_DECK,
     TIP_DOCK_LEFT,
     TIP_DOCK_RIGHT,
     TOOLS_MENU,
@@ -20,6 +21,7 @@ from .prefs import SIDE_LEFT, SIDE_RIGHT
 _menu: QMenu | None = None
 _actions: dict[str, QAction] = {}
 _did_setup = False
+_this_deck_separator = False
 
 
 def _insert_after_help(menubar, menu: QMenu) -> None:
@@ -115,6 +117,25 @@ def menu_dump_lines() -> list[str]:
     return lines
 
 
+def _ensure_this_deck_separator(menu: QMenu) -> None:
+    """Horizontal divider above This deck (item 14)."""
+    global _this_deck_separator
+    acts = list(menu.actions())
+    this = None
+    for act in acts:
+        if (act.objectName() or "") == f"grok_anki_menu_{MENU_THIS_DECK}":
+            this = act
+            break
+    if this is None:
+        return
+    idx = acts.index(this)
+    if idx > 0 and acts[idx - 1].isSeparator():
+        _this_deck_separator = True
+        return
+    menu.insertSeparator(this)
+    _this_deck_separator = True
+
+
 def add_tutor_action(action: QAction, name: str) -> None:
     """Insert into the Grok Tutor submenu, keeping TOOLS_MENU_ACTIONS order."""
     menu = grok_tutor_menu()
@@ -122,17 +143,31 @@ def add_tutor_action(action: QAction, name: str) -> None:
     existing_names: list[str] = []
     existing_actions = list(menu.actions())
     for act in existing_actions:
+        if act.isSeparator():
+            continue
         on = act.objectName() or ""
         if on.startswith("grok_anki_menu_"):
             existing_names.append(on[len("grok_anki_menu_") :])
         else:
             existing_names.append(act.text())
     idx = ordered_insert_index(existing_names, name)
-    if idx < len(existing_actions):
-        menu.insertAction(existing_actions[idx], action)
+    # Map idx in non-separator names back onto the live action list.
+    named_i = 0
+    insert_before = None
+    for act in existing_actions:
+        if act.isSeparator():
+            continue
+        if named_i == idx:
+            insert_before = act
+            break
+        named_i += 1
+    if insert_before is not None:
+        menu.insertAction(insert_before, action)
     else:
         menu.addAction(action)
     _actions[name] = action
+    if name == MENU_THIS_DECK:
+        _ensure_this_deck_separator(menu)
 
 
 def sync_side_actions(side: str | None = None) -> None:

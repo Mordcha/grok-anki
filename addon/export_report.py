@@ -36,8 +36,19 @@ ENV_EXPORT_DIR_BEAT9 = "GROK_ANKI_BEAT9_EXPORT_DIR"
 ENV_EXPORT_DIR_BEAT10 = "GROK_ANKI_BEAT10_EXPORT_DIR"
 ENV_EXPORT_DIR_BEAT11 = "GROK_ANKI_BEAT11_EXPORT_DIR"
 ENV_EXPORT_DIR_BEAT12 = "GROK_ANKI_BEAT12_EXPORT_DIR"
+ENV_EXPORT_DIR_BEAT13 = "GROK_ANKI_BEAT13_EXPORT_DIR"
 FILENAME_PREFIX = "grok-tutor-report"
 EXPORTS_SUBDIR = "grok-anki-exports"
+EXPORT_ENV_KEYS = (
+    ENV_EXPORT_DIR_BEAT13,
+    ENV_EXPORT_DIR_BEAT12,
+    ENV_EXPORT_DIR_BEAT11,
+    ENV_EXPORT_DIR_BEAT10,
+    ENV_EXPORT_DIR_BEAT9,
+    ENV_EXPORT_DIR_BEAT8,
+    ENV_EXPORT_DIR_BEAT7,
+    ENV_EXPORT_DIR,
+)
 
 
 @dataclass(frozen=True)
@@ -52,19 +63,14 @@ class ExportResult:
 def default_export_dir(*, anki_base: str | Path | None = None) -> Path:
     """AUTO env, then Anki data dir, else ~/Documents/GrokTutor.
 
-    Interactive: this path + tooltip (no QFileDialog).
-    AUTO: GROK_ANKI_BEAT5_EXPORT_DIR wins; no dialog.
+    Interactive: last_export_dir or this default, then QFileDialog.
+    AUTO: GROK_ANKI_BEAT13_EXPORT_DIR (or older BEAT5…BEAT12) wins; no dialog.
     """
-    env = (
-        os.environ.get(ENV_EXPORT_DIR_BEAT12)
-        or os.environ.get(ENV_EXPORT_DIR_BEAT11)
-        or os.environ.get(ENV_EXPORT_DIR_BEAT10)
-        or os.environ.get(ENV_EXPORT_DIR_BEAT9)
-        or os.environ.get(ENV_EXPORT_DIR_BEAT8)
-        or os.environ.get(ENV_EXPORT_DIR_BEAT7)
-        or os.environ.get(ENV_EXPORT_DIR)
-        or ""
-    ).strip()
+    env = ""
+    for key in EXPORT_ENV_KEYS:
+        env = (os.environ.get(key) or "").strip()
+        if env:
+            break
     if env:
         return Path(env)
     if anki_base:
@@ -209,6 +215,15 @@ def export_json(report: Report, path: str | Path) -> Path:
     return dest
 
 
+def export_env_dir() -> str:
+    """First set GROK_ANKI_BEAT*_EXPORT_DIR, else empty (dialog path)."""
+    for key in EXPORT_ENV_KEYS:
+        env = (os.environ.get(key) or "").strip()
+        if env:
+            return env
+    return ""
+
+
 def export_report(
     report: Report,
     dest_dir: str | Path | None = None,
@@ -218,10 +233,18 @@ def export_report(
     lesson=None,
     html: str | None = None,
     pdf_printer=None,
+    pdf_path: str | Path | None = None,
 ) -> ExportResult:
-    dest = Path(dest_dir) if dest_dir is not None else default_export_dir(anki_base=anki_base)
-    dest.mkdir(parents=True, exist_ok=True)
-    stem = timestamped_stem(now)
+    if pdf_path is not None:
+        pdf_dest = Path(pdf_path)
+        dest = pdf_dest.parent
+        dest.mkdir(parents=True, exist_ok=True)
+        stem = pdf_dest.stem
+    else:
+        dest = Path(dest_dir) if dest_dir is not None else default_export_dir(anki_base=anki_base)
+        dest.mkdir(parents=True, exist_ok=True)
+        stem = timestamped_stem(now)
+        pdf_dest = dest / f"{stem}.pdf"
     md = export_markdown(report, dest / f"{stem}.md")
     js = export_json(report, dest / f"{stem}.json")
     lesson_pdf = None
@@ -242,7 +265,7 @@ def export_report(
         except Exception:
             body = None
     if body:
-        pdf_path = dest / f"{stem}.pdf"
+        pdf_path = pdf_dest
         if pdf_printer is not None:
             try:
                 got = pdf_printer(body, pdf_path)

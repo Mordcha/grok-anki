@@ -8,10 +8,25 @@ aggregates from the local report. Qt-free. No collection writes. No CDN.
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from .local_agg import MODE_DECK, Cluster, Report
+
+# Match report_html._TIER_COLOR / _DUE_COLOR (kept here to avoid import cycles).
+_TIER_COLOR = {
+    "strong": "#2e7d32",
+    "watch": "#f9a825",
+    "weak": "#c62828",
+    "new": "#616161",
+}
+_DUE_COLOR = {
+    "Overdue": "#c62828",
+    "Today": "#ef6c00",
+    "1–7d": "#c9a227",
+    "8–30d": "#5c9ce6",
+    "Later": "#616161",
+}
 
 CHARTJS_VERSION = "4.4.8"
 SOURCE_BACKEND = "backend.graphs"
@@ -130,6 +145,44 @@ def _stability_label(lo: int, hi: int | None) -> str:
     if lo >= 365 and hi >= 365:
         return f"{lo // 365}–{(hi - 1) // 365}y"
     return f"{lo}–{hi - 1}d"
+
+
+def rebin_future_due_map(
+    mapping: Mapping[int, int] | Mapping[str, int],
+    *,
+    have_backlog: bool = False,
+    backlog: int = 0,
+) -> list[tuple[str, int, str]]:
+    """Day-offset map → 5 dock-width buckets. Not 365 daily bars."""
+    overdue = today = week = month = later = 0
+    if backlog:
+        overdue += int(backlog)
+    for k, v in mapping.items():
+        d = int(k)
+        n = int(v)
+        if d < 0:
+            overdue += n
+        elif d == 0:
+            today += n
+        elif d <= 7:
+            week += n
+        elif d <= 30:
+            month += n
+        else:
+            later += n
+    if have_backlog and overdue == 0 and backlog:
+        overdue += int(backlog)
+    out: list[tuple[str, int, str]] = []
+    for name, n in (
+        ("Overdue", overdue),
+        ("Today", today),
+        ("1–7d", week),
+        ("8–30d", month),
+        ("Later", later),
+    ):
+        if n:
+            out.append((name, n, _DUE_COLOR.get(name, "#616161")))
+    return out
 
 
 def rebin_days(mapping: Mapping[int, int] | Mapping[str, int]) -> list[tuple[str, int]]:
@@ -259,6 +312,27 @@ def graphs_search(report: Report) -> str:
     return ""
 
 
+_FUTURE_DUE_ZERO: tuple[tuple[str, int, str], ...] = (
+    ("Overdue", 0, _DUE_COLOR["Overdue"]),
+    ("Today", 0, _DUE_COLOR["Today"]),
+    ("1–7d", 0, _DUE_COLOR["1–7d"]),
+    ("8–30d", 0, _DUE_COLOR["8–30d"]),
+    ("Later", 0, _DUE_COLOR["Later"]),
+)
+
+
+def _future_due_chart(
+    rows: tuple[tuple[str, int, str], ...],
+) -> dict[str, object]:
+    """Always 5 buckets (zeros when empty) so Chart.js can paint axes."""
+    data = rows or _FUTURE_DUE_ZERO
+    return {
+        "labels": [lab for lab, _n, _c in data],
+        "data": [int(n) for _lab, n, _c in data],
+        "colors": [c for _lab, _n, c in data],
+    }
+
+
 @dataclass(frozen=True)
 class GraphPayload:
     source: str
@@ -273,6 +347,9 @@ class GraphPayload:
     knowledge_cards: float | None = None
     knowledge_notes: float | None = None
     search: str = ""
+    tier_mix: tuple[tuple[str, int, str], ...] = ()
+    future_due: tuple[tuple[str, int, str], ...] = ()
+    due_soon: tuple[tuple[str, float], ...] = ()
 
     def to_chart_dict(self) -> dict[str, object]:
         pie_labels = [lab for lab, _n, _c in self.pie]
@@ -313,6 +390,16 @@ class GraphPayload:
                 "data": diff_data,
                 "colors": diff_colors,
                 "average": self.difficulty_avg,
+            },
+            "tier_mix": {
+                "labels": [lab for lab, _n, _c in self.tier_mix],
+                "data": [int(n) for _lab, n, _c in self.tier_mix],
+                "colors": [c for _lab, _n, c in self.tier_mix],
+            },
+            "future_due": _future_due_chart(self.future_due),
+            "due_soon": {
+                "labels": [lab for lab, _v in self.due_soon],
+                "data": [round(float(v) * 100.0, 1) for _lab, v in self.due_soon],
             },
         }
 
@@ -357,6 +444,7 @@ def fallback_from_report(report: Report, *, search: str | None = None) -> GraphP
         ret_avg = w_ret / n_ret
     if n_diff:
         diff_avg = w_diff / n_diff
+    extras = _extras_from_report(report)
     return GraphPayload(
         source=SOURCE_FALLBACK,
         fsrs=fsrs,
@@ -368,7 +456,36 @@ def fallback_from_report(report: Report, *, search: str | None = None) -> GraphP
         difficulty_avg=diff_avg,
         stability_median=median_from_map(st_map),
         search=q,
+        tier_mix=extras[0],
+        future_due=extras[1],
+        due_soon=extras[2],
     )
+
+
+def _extras_from_report(
+    report: Report,
+) -> tuple[
+    tuple[tuple[str, int, str], ...],
+    tuple[tuple[str, int, str], ...],
+    tuple[tuple[str, float], ...],
+]:
+    """Tier mix / Future due / Due soon from sampled clusters. Lazy import."""
+    from .grouping import compact_labels, display_cluster_label
+    from .report_html import due_horizon_counts, due_soon_top, tier_mix_counts
+
+    mix = tuple(
+        (name, n, _TIER_COLOR.get(name, "#616161"))
+        for name, n in tier_mix_counts(report.clusters)
+    )
+    horizon = tuple(
+        (lab, n, _DUE_COLOR.get(lab, "#616161"))
+        for lab, n in due_horizon_counts(report.clusters)
+    )
+    top = due_soon_top(report.clusters, limit=10)
+    bases = [display_cluster_label(c.label) or c.label for c in top]
+    shown = compact_labels(bases)
+    soon = tuple((shown[i], float(c.due_load)) for i, c in enumerate(top))
+    return mix, horizon, soon
 
 
 def payload_from_proto(resp, *, search: str = "") -> GraphPayload:
@@ -416,6 +533,25 @@ def payload_from_proto(resp, *, search: str = "") -> GraphPayload:
         avg = getattr(diff_msg, "average", None)
         if isinstance(avg, (int, float)) and float(avg) > 0:
             diff_avg = float(avg)
+    future_msg = getattr(resp, "future_due", None) or getattr(resp, "futureDue", None)
+    future_bins: tuple[tuple[str, int, str], ...] = ()
+    if future_msg is not None:
+        fmap = _map_int(
+            getattr(future_msg, "future_due", None)
+            or getattr(future_msg, "futureDue", None)
+            or future_msg
+        )
+        have_backlog = bool(
+            getattr(future_msg, "have_backlog", False)
+            or getattr(future_msg, "haveBacklog", False)
+        )
+        backlog = int(
+            getattr(future_msg, "backlog", 0) or getattr(future_msg, "backlog_count", 0) or 0
+        )
+        if fmap:
+            future_bins = tuple(
+                rebin_future_due_map(fmap, have_backlog=have_backlog, backlog=backlog)
+            )
     return GraphPayload(
         source=SOURCE_BACKEND,
         fsrs=fsrs,
@@ -429,6 +565,7 @@ def payload_from_proto(resp, *, search: str = "") -> GraphPayload:
         knowledge_cards=knowledge_cards,
         knowledge_notes=knowledge_notes,
         search=search,
+        future_due=future_bins,
     )
 
 
@@ -459,12 +596,21 @@ def try_backend_graphs(col, search: str, days: int = GRAPHS_DAYS) -> GraphPayloa
         return None
 
 
+def _merge_extras(got: GraphPayload, fallback: GraphPayload) -> GraphPayload:
+    return replace(
+        got,
+        tier_mix=got.tier_mix or fallback.tier_mix,
+        future_due=got.future_due or fallback.future_due,
+        due_soon=got.due_soon or fallback.due_soon,
+    )
+
+
 def collect_graph_payload(col, report: Report) -> GraphPayload:
     search = graphs_search(report)
     got = try_backend_graphs(col, search)
-    if got is not None and (got.pie or got.fsrs):
-        return got
     fallback = fallback_from_report(report, search=search)
+    if got is not None and (got.pie or got.fsrs):
+        return _merge_extras(got, fallback)
     if got is not None and not fallback.pie and got.pie:
-        return got
+        return _merge_extras(got, fallback)
     return fallback

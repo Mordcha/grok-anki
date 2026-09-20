@@ -16,18 +16,25 @@ from addon.chrome import (
     BTN_REFRESH,
     BTN_THIS_DECK,
     DOCK_MIN_WIDTH,
+    DOCK_TITLE,
     FORBIDDEN_TOOLS_TOP_LEVEL,
     HUMAN_VERSION,
+    MENU_COLLECTION,
     MENU_DOCK_LEFT,
     MENU_DOCK_RIGHT,
+    MENU_EXPORT,
     MENU_GROK_PANE,
+    MENU_LESSON,
     MENU_REPORT,
     MENU_THIS_DECK,
+    MODE_BUTTON_QSS,
     PRIMARY_BUTTONS,
     REPORT_BUTTONS,
     SECONDARY_BUTTONS,
     STATUS_FLASH_STYLESHEET,
     TIP_COLLECTION,
+    TIP_DOCK_CLOSE,
+    TIP_DOCK_FLOAT,
     TIP_EXPORT,
     TIP_GROK,
     TIP_LESSON,
@@ -39,6 +46,7 @@ from addon.chrome import (
     TOOLS_MENU_ACTIONS,
     dock_button_tooltip,
     ordered_insert_index,
+    refresh_line,
     status_line,
     tools_menu_spec,
 )
@@ -46,10 +54,12 @@ from addon.chrome import (
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def test_version_beat12():
-    assert HUMAN_VERSION == "0.13.0-beat12"
+def test_version_beat13():
+    assert HUMAN_VERSION == "0.14.0-beat13"
     data = json.loads((ROOT / "addon/manifest.json").read_text(encoding="utf-8"))
     assert data["human_version"] == HUMAN_VERSION
+    assert DOCK_TITLE == "Report"
+    assert "#2d5a52" in MODE_BUTTON_QSS
 
 
 def test_grok_button_not_open_grok():
@@ -107,7 +117,7 @@ def test_toolbar_primary_includes_lesson_grok_secondary():
 
 def test_tooltip_copy_says_what_it_does():
     assert "quiet" in TIP_REFRESH.lower() or "time" in TIP_REFRESH.lower()
-    assert "title" in TIP_REFRESH.lower()
+    assert "report" in TIP_REFRESH.lower() or "refresh" in TIP_REFRESH.lower()
     assert "file manager" in TIP_EXPORT.lower() or "folder" in TIP_EXPORT.lower()
     assert "allowlisted" in TIP_COLLECTION.lower() or "Med::" in TIP_COLLECTION
     assert "subdeck" in TIP_THIS_DECK.lower()
@@ -129,11 +139,14 @@ def test_tools_submenu_structure():
     assert spec["parent"] == "menubar"
     assert spec["submenu"] == "Grok Tutor"
     assert spec["items"] == [
+        "Collection",
+        "Export",
+        "Lesson",
         "Report",
         "Grok pane",
-        "This deck",
         "Dock left",
         "Dock right",
+        "This deck",
     ]
     from addon.chrome import TOOLS_MENU_MNEMONIC
 
@@ -141,11 +154,14 @@ def test_tools_submenu_structure():
     assert TOOLS_MENU_MNEMONIC == "&Grok Tutor"
     assert TOOLS_MENU_MNEMONIC.startswith("&G")
     assert TOOLS_MENU_ACTIONS == (
+        MENU_COLLECTION,
+        MENU_EXPORT,
+        MENU_LESSON,
         MENU_REPORT,
         MENU_GROK_PANE,
-        MENU_THIS_DECK,
         MENU_DOCK_LEFT,
         MENU_DOCK_RIGHT,
+        MENU_THIS_DECK,
     )
     assert "Grok Tutor report" not in TOOLS_MENU_ACTIONS
     assert "Grok Tutor: this deck" not in TOOLS_MENU_ACTIONS
@@ -157,13 +173,25 @@ def test_tools_submenu_structure():
 
 
 def test_tools_submenu_insert_order():
-    assert ordered_insert_index([], MENU_REPORT) == 0
-    assert ordered_insert_index([MENU_DOCK_LEFT], MENU_REPORT) == 0
-    assert ordered_insert_index([MENU_REPORT], MENU_GROK_PANE) == 1
-    assert ordered_insert_index([MENU_REPORT, MENU_THIS_DECK], MENU_GROK_PANE) == 1
+    assert ordered_insert_index([], MENU_COLLECTION) == 0
+    assert ordered_insert_index([MENU_DOCK_LEFT], MENU_COLLECTION) == 0
+    assert ordered_insert_index([MENU_COLLECTION], MENU_EXPORT) == 1
+    assert ordered_insert_index([MENU_COLLECTION, MENU_EXPORT], MENU_LESSON) == 2
     assert ordered_insert_index(
-        [MENU_REPORT, MENU_GROK_PANE, MENU_THIS_DECK], MENU_DOCK_LEFT
-    ) == 3
+        [MENU_COLLECTION, MENU_EXPORT, MENU_LESSON, MENU_REPORT], MENU_GROK_PANE
+    ) == 4
+    assert ordered_insert_index(
+        [
+            MENU_COLLECTION,
+            MENU_EXPORT,
+            MENU_LESSON,
+            MENU_REPORT,
+            MENU_GROK_PANE,
+            MENU_DOCK_LEFT,
+            MENU_DOCK_RIGHT,
+        ],
+        MENU_THIS_DECK,
+    ) == 7
 
 
 def test_no_sibling_top_level_tools_addaction():
@@ -187,23 +215,27 @@ def test_no_sibling_top_level_tools_addaction():
 def test_single_timestamp_helper_dock_title_only():
     line = status_line("19:50:01")
     assert line == "Grok Tutor report · 19:50:01"
+    assert refresh_line("19:50:01") == "Refreshed 19:50:01"
     assert not line.startswith("Updated")
     assert "Updated" not in line
     src = (ROOT / "addon/report_panel.py").read_text(encoding="utf-8")
     assert "grok_anki_status" not in src
     assert "_status" not in src
     assert "setWindowTitle" in src
-    assert "status_line(" in src
+    assert "DOCK_TITLE" in src
     assert "fff59d" not in src
     assert "_flash_status" not in src
     assert "Updated {time}" not in src
     assert "background: #fff" not in src.lower()
     assert STATUS_FLASH_STYLESHEET is None
     assert "open_lesson" in src
+    html_src = (ROOT / "addon/report_html.py").read_text(encoding="utf-8")
+    assert "grok-refresh" in html_src
     chrome_src = (ROOT / "addon/chrome.py").read_text(encoding="utf-8")
     assert 'BTN_GROK = "Grok"' in chrome_src
     assert 'BTN_GROK = "Open Grok"' not in chrome_src
     assert 'BTN_LESSON = "Lesson"' in chrome_src
+    assert 'DOCK_TITLE = "Report"' in chrome_src
 
 
 def test_no_yellow_flash():
@@ -215,8 +247,8 @@ def test_no_yellow_flash():
 
 
 def test_titlebar_tooltips():
-    assert dock_button_tooltip("qt_dockwidget_closebutton") == "Close this pane"
-    assert "Float" in (dock_button_tooltip("qt_dockwidget_floatbutton") or "")
+    assert dock_button_tooltip("qt_dockwidget_closebutton") == TIP_DOCK_CLOSE == "Close panel"
+    assert dock_button_tooltip("qt_dockwidget_floatbutton") == TIP_DOCK_FLOAT == "Undock"
     assert dock_button_tooltip("grok_anki_refresh") is None
 
 
@@ -252,9 +284,18 @@ def test_report_panel_toolbar_order_and_grok_label():
     assert "open_sanitized" not in lesson_fn
     assert "grok_prompt_url" not in lesson_fn
     assert "open_sanitized(lesson" not in src
+    assert "GROK_ANKI_BEAT13_AUTO" in src
+    assert "GROK_ANKI_BEAT13_DUMP" in src
+    assert "GROK_ANKI_BEAT13_PROOF" in src
     assert "GROK_ANKI_BEAT12_AUTO" in src
     assert "GROK_ANKI_BEAT12_DUMP" in src
     assert "GROK_ANKI_BEAT12_PROOF" in src
+    assert "getSaveFileName" in src
+    assert "last_export_dir" in src
+    assert "nav_history" in src
+    assert "grok-anki:jump" in (ROOT / "addon/report_html.py").read_text(encoding="utf-8")
+    assert "tabifyDockWidget" in (ROOT / "addon/dock_chrome.py").read_text(encoding="utf-8")
+    assert "?mode=auto" in (ROOT / "addon/open_grok.py").read_text(encoding="utf-8")
     assert "GROK_ANKI_BEAT11_AUTO" in src
     assert "GROK_ANKI_BEAT11_DUMP" in src
     assert "GROK_ANKI_BEAT11_PROOF" in src

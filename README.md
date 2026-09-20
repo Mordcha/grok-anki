@@ -46,6 +46,8 @@ Beat 11: **Grok Tutor** on the Anki menubar (after Help, not under Tools). Repor
 
 Beat 12: Chart.js (vendored, no CDN) pie + FSRS histograms in a Tutor QWebEngineView; PDF export of the same HTML. CSS/SVG bars are not Ship for those four graphs. See `out/beat12-graphs.md`.
 
+Beat 13: Tutor UX (14 Notion items). One expandable tree, graphs at top, leftover three → Chart.js, jump ↗️ + deck history, tabify Report|Grok, teal This deck/Collection `#2d5a52`, Lesson `?mode=auto` (clipboard still primary). See `out/beat13-ux.md`.
+
 ## Layout
 
 ```
@@ -57,13 +59,14 @@ addon/                  Anki add-on (symlink this folder)
   lesson_pdf.py         Lesson PDF (Qt print-to-PDF / Helvetica fallback)
   open_grok.py          embed / external URL / clipboard / PATH_CLIPBOARD_BARE
   report_panel.py       menubar Grok Tutor → Report + Grok + Export + Lesson
-  report_html.py        local report HTML + Chart.js canvases (pie / FSRS)
+  report_html.py        local report HTML + Chart.js canvases (pie / FSRS / leftover three)
   graphs.py             backend.graphs payload + CardRow fallback
   report_pdf.py         QWebEnginePage.printToPdf of the chart HTML
-  export_report.py      PDF primary + markdown/JSON sidecars
+  export_report.py      PDF primary + markdown/JSON sidecars (save-as dialog)
+  nav_history.py        deck back/forward stack (jump / This deck / Grok chrome)
   web/                  vendored Chart.js 4.4.8 (MIT)
   web_profile.py        Grok pane `grok_anki_web`; report `grok_anki_report`
-  prefs.py              dock side JSON under Anki base (`grok_anki_prefs.json`)
+  prefs.py              dock side + last_export_dir JSON (`grok_anki_prefs.json`)
   chrome.py             button labels / tooltips / menubar spec
   tutor_menu.py         top-level Grok Tutor QMenu (after Help)
   dock_chrome.py        min width, side, title-bar Close/Float tooltips
@@ -86,6 +89,7 @@ out/beat9b-lesson.md
 out/beat10-lesson-stats.md
 out/beat11-visual.md
 out/beat12-graphs.md
+out/beat13-ux.md
 TRACKER.md              live status + board URLs
 ```
 
@@ -336,6 +340,29 @@ anki -b "$ANKI_BASE"
 ```
 
 Gate: `out/beat12-graphs.md`. Desktop live prove is on DESKTOP-L6JF65U (Forge).
+
+## Beat 13 — Tutor UX (14 items)
+
+Same symlink. Restart Anki. Version `0.14.0-beat13`.
+
+- Graphs (pie, FSRS, tier mix, future due, due soon) sit **above** one expandable tree. No Strengths/Weaknesses H2. Jump ↗️ selects that deck. Back/forward on Report and Grok chrome.
+- Chart.js cards stay card-sized (not full-bleed). Future-due canvas is always emitted.
+- **This deck** H2 is the leaf name; muted *(includes subdecks)* under it. This deck + Collection buttons fill `#2d5a52`.
+- Report and Grok docks are **tabified at the top** (titles Report / Grok). Refresh time is inside the HTML.
+- **Export** asks where to save each time (remembers the folder). AUTO env skips the dialog.
+- **Lesson** still copies the prompt (`PATH_CLIPBOARD_BARE`) and never puts fronts in `?q=`. URL is `https://grok.com/?mode=auto`.
+- Menubar: Collection, Export, Lesson, Report, then Grok pane / Dock left / Dock right, divider, This deck last. `&Grok Tutor` mnemonic unchanged.
+- `grok_anki_web` path unchanged. Pie / FSRS canvas ids unchanged.
+
+```sh
+GROK_ANKI_BEAT13_AUTO=1 \
+GROK_ANKI_BEAT13_DUMP=out/beat13-dump.txt \
+GROK_ANKI_BEAT13_PROOF=out/beat13-dock-proof.png \
+GROK_ANKI_BEAT13_EXPORT_DIR=out/beat13-export \
+anki -b "$ANKI_BASE"
+```
+
+Gate: `out/beat13-ux.md`. Research: `out/beat13-research.md`. Desktop live prove is on DESKTOP-L6JF65U (Forge).
 
 ## Rules
 

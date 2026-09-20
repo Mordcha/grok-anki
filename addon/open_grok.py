@@ -26,6 +26,8 @@ PATH_LESSON_PANEL = "PATH_LESSON_PANEL"
 GROK_ORIGIN = "https://grok.com"
 # Observed 2026-08-05 on grok.com (q auto-submits; prompt= is noop).
 GROK_PROMPT_PARAM = "q"
+# Lesson Auto via tiny URL (no prompt param). 27 chars, under LESSON_URL_MAX.
+GROK_LESSON_URL = "https://grok.com/?mode=auto"
 # grok.com/?q= 414s on long Lesson fronts. Bare origin stays tiny.
 LESSON_URL_MAX = 32
 
@@ -148,7 +150,7 @@ def open_clipboard_bare(
     notify: Callable[[str], None] | None = None,
     hint: str = LESSON_CLIPBOARD_HINT,
 ) -> OpenResult:
-    """Lesson path: never grok_prompt_url / never ?q=. Copy + load bare origin."""
+    """Lesson path: never grok_prompt_url / never ?q=. Copy + load ?mode=auto."""
     text = (prompt or "").strip()
     if not text:
         raise ValueError("empty prompt refused")
@@ -159,10 +161,11 @@ def open_clipboard_bare(
     notify_fn = notify if notify is not None else _default_notify
 
     copy_fn(text)
-    if not _try(embed_fn, GROK_ORIGIN):
+    dest = GROK_LESSON_URL
+    if not _try(embed_fn, dest):
         try:
-            open_fn(GROK_ORIGIN)
+            open_fn(dest)
         except Exception:
             pass
     notify_fn(hint or LESSON_CLIPBOARD_HINT)
-    return OpenResult(PATH_CLIPBOARD_BARE, GROK_ORIGIN, text)
+    return OpenResult(PATH_CLIPBOARD_BARE, dest, text)

@@ -25,7 +25,15 @@ from .chrome import (
     TIP_GROK_PANE_ACTION,
     TIP_PUT_BACK,
 )
-from .dock_chrome import apply_narrow_policy, current_side, qt_area, register_dock
+from .dock_chrome import (
+    apply_narrow_policy,
+    current_side,
+    enlarge_grok_stack,
+    make_nav_buttons,
+    qt_area,
+    raise_grok_dock,
+    register_dock,
+)
 from .put_back import make_put_back_button
 from .tutor_menu import add_tutor_action
 from .web_profile import grok_web_storage_path
@@ -71,6 +79,8 @@ _profile = None
 _page = None
 _action: QAction | None = None
 _did_setup = False
+_pending_paste: str | None = None
+_PASTE_MAX = 200000
 
 
 def _hud(msg: str) -> None:
@@ -124,13 +134,103 @@ def _make_view():
             pass
         _force_persistent_cookies(profile)
         page = QWebEnginePage(profile, view)
+        try:
+            from aqt.qt import QWebEngineSettings
+
+            settings = page.settings()
+            attr = QWebEngineSettings.WebAttribute
+            settings.setAttribute(attr.JavascriptEnabled, True)
+            settings.setAttribute(attr.JavascriptCanAccessClipboard, True)
+            settings.setAttribute(attr.JavascriptCanPaste, True)
+        except Exception:
+            pass
         view.setPage(page)
         _profile = profile
         _page = page
+        try:
+            qconnect(view.loadFinished, _on_load_finished)
+        except Exception:
+            pass
     except Exception:
         pass
     view.setUrl(QUrl(GROK_URL))
     return view
+
+
+def _on_load_finished(ok: bool = False) -> None:
+    del ok
+    text = _pending_paste
+    if not text or _view is None:
+        return
+    try:
+        from aqt.qt import QTimer
+
+        QTimer.singleShot(800, lambda t=text: _try_lesson_paste(t))
+    except Exception:
+        _try_lesson_paste(text)
+
+
+def _try_lesson_paste(text: str) -> None:
+    """Best-effort composer fill. Clipboard remains the guarantee. Never submit."""
+    global _pending_paste
+    if _view is None or not text:
+        return
+    page = getattr(_view, "page", lambda: None)()
+    if page is None or not hasattr(page, "runJavaScript"):
+        return
+    snippet = text[:_PASTE_MAX]
+    import json as _json
+
+    payload = _json.dumps(snippet)
+    js = f"""
+(function() {{
+  var text = {payload};
+  function findComposer() {{
+    var els = document.querySelectorAll('textarea, [contenteditable="true"]');
+    for (var i = 0; i < els.length; i++) {{
+      var el = els[i];
+      if (el.offsetParent !== null || (el.getClientRects && el.getClientRects().length)) return el;
+    }}
+    return els[0] || null;
+  }}
+  var el = findComposer();
+  if (!el) {{
+    var nodes = document.querySelectorAll('button, [role="option"], [role="menuitem"], div, span');
+    for (var j = 0; j < nodes.length && j < 400; j++) {{
+      if ((nodes[j].textContent || "").trim() === "Auto") {{
+        try {{ nodes[j].click(); }} catch (e) {{}}
+        return "clicked-auto";
+      }}
+    }}
+    return "no-composer";
+  }}
+  try {{ el.focus(); }} catch (e) {{}}
+  try {{ document.execCommand("paste"); }} catch (e2) {{}}
+  var cur = (el.value !== undefined ? el.value : (el.innerText || el.textContent || ""));
+  if (cur && String(cur).trim()) return "pasted";
+  try {{
+    if (el.value !== undefined) {{
+      el.value = text;
+      el.dispatchEvent(new Event("input", {{ bubbles: true }}));
+    }} else {{
+      try {{ document.execCommand("insertText", false, text); }} catch (e3) {{
+        el.textContent = text;
+        try {{
+          el.dispatchEvent(new InputEvent("input", {{ bubbles: true, data: text, inputType: "insertText" }}));
+        }} catch (e4) {{
+          el.dispatchEvent(new Event("input", {{ bubbles: true }}));
+        }}
+      }}
+    }}
+  }} catch (e5) {{}}
+  return "inserted";
+}})();
+"""
+    try:
+        page.runJavaScript(js)
+    except Exception:
+        pass
+    _pending_paste = None
 
 
 def _ensure_dock() -> QDockWidget | None:
@@ -157,11 +257,19 @@ def _ensure_dock() -> QDockWidget | None:
         bar_w = QWidget(body)
         bar = QHBoxLayout(bar_w)
         bar.setContentsMargins(4, 4, 4, 0)
+        try:
+            from . import report_panel as rp
+
+            nav_back, nav_fwd = make_nav_buttons(bar_w, rp.nav_back, rp.nav_forward)
+        except Exception:
+            nav_back = nav_fwd = None
+        if nav_back is not None:
+            bar.addWidget(nav_back)
+            bar.addWidget(nav_fwd)
         bar.addStretch(1)
         put_back = make_put_back_button(dock, bar_w, "grok_anki_grok_put_back")
         bar.addWidget(put_back)
-        bar_w.setVisible(bool(dock.isFloating()))
-        qconnect(dock.topLevelChanged, bar_w.setVisible)
+        # Nav bar stays visible while docked; Put back is still floating-only.
         layout.addWidget(bar_w)
         layout.addWidget(view)
         dock.setWidget(body)
@@ -176,13 +284,22 @@ def _ensure_dock() -> QDockWidget | None:
         return None
 
 
-def load_url(url: str) -> bool:
+def schedule_paste(text: str) -> None:
+    """Queue a Lesson paste for the next grok.com loadFinished."""
+    global _pending_paste
+    _pending_paste = text or None
+
+
+def load_url(url: str, *, paste: str | None = None) -> bool:
     """Show the Grok pane and navigate. False if WebEngine is unavailable."""
+    global _pending_paste
     dock = _ensure_dock()
     if dock is None or _view is None:
         return False
     if not hasattr(_view, "setUrl"):
         return False
+    if paste is not None:
+        _pending_paste = paste
     try:
         _view.setUrl(QUrl(url))
     except Exception:
@@ -192,11 +309,15 @@ def load_url(url: str) -> bool:
         dock.raise_()
     except Exception:
         pass
+    try:
+        raise_grok_dock()
+    except Exception:
+        pass
     _sync_action(True)
     return True
 
 
-def focus_pane() -> bool:
+def focus_pane(*, enlarge: bool = False) -> bool:
     """Show and focus the embed pane. False if WebEngine is unavailable."""
     dock = _ensure_dock()
     if dock is None:
@@ -207,6 +328,15 @@ def focus_pane() -> bool:
         dock.activateWindow()
     except Exception:
         pass
+    try:
+        raise_grok_dock()
+    except Exception:
+        pass
+    if enlarge:
+        try:
+            enlarge_grok_stack()
+        except Exception:
+            pass
     if _view is not None:
         try:
             _view.setFocus()
@@ -246,6 +376,8 @@ def setup() -> None:
         or os.environ.get("GROK_ANKI_BEAT9B_AUTO") == "1"
         or os.environ.get("GROK_ANKI_BEAT10_AUTO") == "1"
         or os.environ.get("GROK_ANKI_BEAT11_AUTO") == "1"
+        or os.environ.get("GROK_ANKI_BEAT12_AUTO") == "1"
+        or os.environ.get("GROK_ANKI_BEAT13_AUTO") == "1"
     ):
         from aqt import gui_hooks
 

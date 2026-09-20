@@ -1,4 +1,4 @@
-# Beat 12: Chart.js Tutor graphs + PDF print. Persistent grok_anki_web unchanged.
+# Beat 13: Chart.js cards + tree/jump + Report|Grok tabs. Persistent grok_anki_web unchanged.
 # Report webview uses grok_anki_report. No collection writes. No OE.
 
 from __future__ import annotations
