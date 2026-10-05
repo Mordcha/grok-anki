@@ -58,7 +58,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def test_version_beat13():
-    assert HUMAN_VERSION == "0.14.2-beat13c"
+    assert HUMAN_VERSION == "0.14.3-beat13d"
     data = json.loads((ROOT / "addon/manifest.json").read_text(encoding="utf-8"))
     assert data["human_version"] == HUMAN_VERSION
     assert DOCK_TITLE == "Report"
@@ -396,7 +396,40 @@ def test_lesson_path_clipboard_bare_unchanged():
 def test_nav_button_qss_has_border_and_radius():
     from addon.chrome import NAV_BUTTON_QSS, HUMAN_VERSION
 
-    assert HUMAN_VERSION == "0.14.2-beat13c"
+    assert HUMAN_VERSION == "0.14.3-beat13d"
     assert "border-radius: 6px" in NAV_BUTTON_QSS
     assert "border: 1px solid" in NAV_BUTTON_QSS
-    assert "min-width: 28px" in NAV_BUTTON_QSS
+    assert "font-size: 16px" in NAV_BUTTON_QSS
+    assert "padding: 4px 6px" in NAV_BUTTON_QSS
+    assert "min-height: 28px" not in NAV_BUTTON_QSS
+    assert "min-width: 28px" not in NAV_BUTTON_QSS
+
+
+def test_grok_pane_bare_webengine_no_nav_toolbar():
+    """Beat 13d: Grok dock body is WebEngine only — no nav / Put back row."""
+    grok = (ROOT / "addon/grok_pane.py").read_text(encoding="utf-8")
+    assert "make_nav_buttons" not in grok
+    assert "make_put_back_button" not in grok
+    assert "grok_anki_grok_put_back" not in grok
+    assert "bar_w" not in grok
+    assert "layout.addWidget(view)" in grok
+
+
+def test_tree_grid_breakpoints_fit_columns():
+    css = (ROOT / "addon/web/report.css").read_text(encoding="utf-8")
+    assert "min-width: 420px" not in css.split(".grok-tree-grid", 1)[1].split(".grok-node", 1)[0]
+    assert "min-width: 560px" in css
+    assert "min-width: 840px" in css
+
+
+def test_export_auto_close_gated_not_on_beat_auto():
+    src = (ROOT / "addon/report_panel.py").read_text(encoding="utf-8")
+    assert "GROK_ANKI_AUTO_CLOSE" in src
+    # Must not schedule mw.close merely from auto_beat* flags.
+    close_idx = src.find("QTimer.singleShot(max(0, delay) + extra + 2200, mw.close)")
+    assert close_idx > 0
+    gate = src[max(0, close_idx - 200) : close_idx]
+    assert 'GROK_ANKI_AUTO_CLOSE' in gate
+    assert "auto_beat13" not in gate
+    exp = src[src.find("def export_current") : src.find("def open_in_grok")]
+    assert "mw.close" not in exp

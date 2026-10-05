@@ -279,7 +279,7 @@ def make_nav_buttons(parent: QWidget, on_back, on_forward) -> tuple[QPushButton,
     back.setFlat(False)
     back.setEnabled(False)
     try:
-        back.setMinimumSize(28, 28)
+        back.setMinimumSize(22, 0)
     except Exception:
         pass
     fwd = QPushButton(BTN_NAV_FORWARD, parent)
@@ -288,7 +288,7 @@ def make_nav_buttons(parent: QWidget, on_back, on_forward) -> tuple[QPushButton,
     fwd.setFlat(False)
     fwd.setEnabled(False)
     try:
-        fwd.setMinimumSize(28, 28)
+        fwd.setMinimumSize(22, 0)
     except Exception:
         pass
     try:

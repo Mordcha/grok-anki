@@ -48,7 +48,41 @@ p.grok-ds-key {
 }
 h3 { font-size: 13px; margin: 12px 0 6px; }
 /* Counts legend is PDF-only; dock uses Chart.js labels without counts. */
+.grok-legend,
+.grok-pie-legend {
+  color: #e8e8e8;
+}
+.grok-legend td,
+.grok-pie-legend td {
+  color: #e8e8e8;
+}
 .grok-pie-legend { display: none; margin: 4px auto 10px; }
+.grok-mix {
+  margin: 0 0 10px;
+}
+.grok-mix-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px 12px;
+  align-items: center;
+  margin: 0 0 4px;
+}
+.grok-mix-cell {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  color: #e8e8e8;
+}
+.grok-mix-cell-span {
+  grid-column: 1 / -1;
+}
+.grok-mix-hint {
+  color: #c0c0c0;
+  font-size: 11px;
+  font-style: italic;
+  margin: 0 0 8px;
+}
 p, td, li, summary { font-size: 13px; }
 .grok-chart-block { margin: 0 0 12px; }
 .grok-chart-card { margin: 0 auto 12px; }
@@ -88,10 +122,11 @@ canvas { display: block; max-width: 100%; }
   gap: 10px 12px;
   grid-template-columns: 1fr;
 }
-@media (min-width: 420px) {
+/* Beat 13d: 2-col only when both columns fit; 3-col higher still. */
+@media (min-width: 560px) {
   .grok-tree-grid { grid-template-columns: 1fr 1fr; }
 }
-@media (min-width: 640px) {
+@media (min-width: 840px) {
   .grok-tree-grid { grid-template-columns: 1fr 1fr 1fr; }
 }
 .grok-node {

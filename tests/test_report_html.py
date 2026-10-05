@@ -697,18 +697,35 @@ def test_rebin_percent_and_days():
     assert days[-1][1] >= 3
 
 
-def test_pie_dock_legend_muted_and_label_only():
+def test_pie_dock_legend_white_and_label_only():
     from pathlib import Path as _P
 
     src = (_P(__file__).resolve().parents[1] / "addon" / "report_html.py").read_text(
         encoding="utf-8"
     )
-    assert 'color: "#c0c0c0"' in src
+    # Pie Chart.js legend must be white again (13c had muted #c0c0c0).
+    assert 'generateLabels: grokPieGenerateLabels' in src
+    pie_leg = src.split("generateLabels: grokPieGenerateLabels", 1)[0]
+    pie_leg = pie_leg[pie_leg.rfind("legend:") :]
+    assert 'color: "#e8e8e8"' in pie_leg
+    assert 'color: "#c0c0c0"' not in pie_leg
     assert 'text: String(lab || "")' in src
     css = (_P(__file__).resolve().parents[1] / "addon" / "web" / "report.css").read_text(
         encoding="utf-8"
     )
-    assert "display: none" in css.split(".grok-pie-legend", 1)[1][:120]
+    assert "display: none" in css.split(".grok-pie-legend", 1)[1][:200]
+    assert ".grok-legend" in css
+    assert "color: #e8e8e8" in css
+
+
+def test_mix_badges_two_col_with_italic_hint():
+    html = format_report_html(_pair_report(), dark=True)
+    assert 'class="grok-mix"' in html
+    assert 'class="grok-mix-grid"' in html
+    assert "grok-mix-hint" in html
+    assert "Weak / new counts are how many tag or deck groups" in html
+    assert "<i>" in html
+    assert "grok-badge" in html
 
 
 def test_ds_collapsed_no_space_after_letter():

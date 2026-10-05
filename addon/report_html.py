@@ -667,7 +667,7 @@ def _legend_html(
         cells.append(
             "<tr>"
             f"{swatch}"
-            f'<td style="white-space:nowrap; padding-left:4px;">{name}'
+            f'<td style="white-space:nowrap; padding-left:4px; color:#e8e8e8;">{name}'
             f" {int(n)}</td>"
             "</tr>"
         )
@@ -689,7 +689,7 @@ def _pie_count_legend(items: Sequence[tuple[str, int, str]]) -> str:
             "<tr>"
             f'<td bgcolor="{fill}" width="12" style="white-space:nowrap;">'
             f"&nbsp;&nbsp;</td>"
-            f'<td style="white-space:nowrap; padding-left:4px;">'
+            f'<td style="white-space:nowrap; padding-left:4px; color:#e8e8e8;">'
             f"{_esc(format_pie_legend_label(lab, int(n)))}</td>"
             "</tr>"
         )
@@ -1137,7 +1137,7 @@ _CHART_BOOT = """
           legend: {
             position: "bottom",
             labels: {
-              color: "#c0c0c0",
+              color: "#e8e8e8",
               font: { size: 11 },
               boxWidth: 10,
               padding: 6,
@@ -1497,8 +1497,21 @@ def format_report_html(
         _scope_line(report, refreshed=refreshed),
     ]
     if mix:
-        badges = " ".join(_tier_badge(name) + f" {n}" for name, n in mix)
-        parts.append(f"<p>{badges}</p>")
+        cells: list[str] = []
+        multi = len(mix) > 1
+        for name, n in mix:
+            span = "" if multi else " grok-mix-cell-span"
+            cells.append(
+                f'<div class="grok-mix-cell{span}">'
+                f"{_tier_badge(name)} {int(n)}</div>"
+            )
+        parts.append(
+            '<div class="grok-mix">'
+            f'<div class="grok-mix-grid">{"".join(cells)}</div>'
+            '<p class="grok-mix-hint"><i>Weak / new counts are how many tag or '
+            "deck groups land in that tier in this view.</i></p>"
+            "</div>"
+        )
     parts.append(_graphs_html(payload, due_soon_heading_text=due_soon_heading(report)))
     parts.append(_tree_html(report))
 

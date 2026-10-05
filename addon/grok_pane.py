@@ -10,7 +10,6 @@ from aqt import mw
 from aqt.qt import (
     QAction,
     QDockWidget,
-    QHBoxLayout,
     QUrl,
     QVBoxLayout,
     QWidget,
@@ -29,12 +28,10 @@ from .dock_chrome import (
     apply_narrow_policy,
     current_side,
     enlarge_grok_stack,
-    make_nav_buttons,
     qt_area,
     raise_grok_dock,
     register_dock,
 )
-from .put_back import make_put_back_button
 from .tutor_menu import add_tutor_action
 from .web_profile import grok_web_storage_path
 
@@ -254,23 +251,7 @@ def _ensure_dock() -> QDockWidget | None:
             pass
         dock = QDockWidget(GROK_DOCK_TITLE, mw)
         dock.setObjectName("grok_anki_spike1")
-        bar_w = QWidget(body)
-        bar = QHBoxLayout(bar_w)
-        bar.setContentsMargins(4, 4, 4, 0)
-        try:
-            from . import report_panel as rp
-
-            nav_back, nav_fwd = make_nav_buttons(bar_w, rp.nav_back, rp.nav_forward)
-        except Exception:
-            nav_back = nav_fwd = None
-        if nav_back is not None:
-            bar.addWidget(nav_back)
-            bar.addWidget(nav_fwd)
-        bar.addStretch(1)
-        put_back = make_put_back_button(dock, bar_w, "grok_anki_grok_put_back")
-        bar.addWidget(put_back)
-        # Nav bar stays visible while docked; Put back is still floating-only.
-        layout.addWidget(bar_w)
+        # Beat 13d: bare WebEngine only — no nav / Put back toolbar (use dock chrome).
         layout.addWidget(view)
         dock.setWidget(body)
         mw.addDockWidget(qt_area(current_side()), dock)

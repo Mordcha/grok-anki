@@ -1603,7 +1603,10 @@ def setup() -> None:
             ) == "1" or (auto_beat7 and os.environ.get("GROK_ANKI_BEAT7_FLOAT") == "1")
             if float_on:
                 QTimer.singleShot(max(0, delay) + 400, _float_then_grab)
-            if auto_beat9 or auto_beat9b or auto_beat10 or auto_beat11 or auto_beat12 or auto_beat13:
+            # Beat 13d: never close Anki just because AUTO prove is on.
+            # Interactive Export must never schedule mw.close. Prove bats opt in:
+            # GROK_ANKI_AUTO_CLOSE=1.
+            if os.environ.get("GROK_ANKI_AUTO_CLOSE") == "1":
                 extra = 400 if float_on else 0
                 QTimer.singleShot(max(0, delay) + extra + 2200, mw.close)
             # Export AFTER scheduling proof/close so printToPdf cannot block AUTO prove.
