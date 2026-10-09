@@ -6,7 +6,9 @@ from __future__ import annotations
 from aqt import gui_hooks, mw
 from aqt.qt import QDockWidget, QLabel, Qt
 
+from .dock_chrome import install_close_tracker
 from .local_agg import ease_from_factor, format_card_meta
+from .panel_state import CARD_DOCK, may_auto_show_card
 
 _dock: QDockWidget | None = None
 _label: QLabel | None = None
@@ -23,7 +25,7 @@ def _ensure_dock() -> QLabel:
     lab.setObjectName("grok_anki_card_meta_label")
     lab.setMargin(8)
     dock = QDockWidget("Grok card", mw)
-    dock.setObjectName("grok_anki_card_meta")
+    dock.setObjectName(CARD_DOCK)
     dock.setAllowedAreas(
         Qt.DockWidgetArea.LeftDockWidgetArea | Qt.DockWidgetArea.RightDockWidgetArea
     )
@@ -31,6 +33,8 @@ def _ensure_dock() -> QLabel:
     dock.setWidget(lab)
     mw.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea, dock)
     dock.hide()
+    # Beat 13f: title-bar close = user close → stays closed during review.
+    install_close_tracker(dock)
     _dock = dock
     _label = lab
     return lab
@@ -56,7 +60,9 @@ def _show_card(card) -> None:
         last_rating=_last_rating,
     )
     lab.setText(text)
-    if _dock is not None:
+    # Beat 13f: reviewer hooks update content only; never reopen a dock the
+    # user closed (this strip or the Grok Tutor Report panel).
+    if _dock is not None and may_auto_show_card():
         _dock.show()
 
 

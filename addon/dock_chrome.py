@@ -26,6 +26,12 @@ from .chrome import (
     dock_button_tooltip,
 )
 from .nav_history import HISTORY
+from .panel_state import (
+    GROK_DOCK,
+    REPORT_DOCK,
+    is_user_closed,
+    mark_user_closed,
+)
 from .prefs import (
     DEFAULT_SIDE,
     SIDE_LEFT,
@@ -120,6 +126,32 @@ class _TitleTipFilter(QObject):
         return False
 
 
+class _UserCloseTracker(QObject):
+    """Beat 13f: a Close event on a dock = the user hit its title-bar close button.
+
+    Programmatic setVisible(False)/hide() does not send Close, so this only
+    records real user closes. Never swallows the event.
+    """
+
+    def __init__(self, dock: QDockWidget) -> None:
+        super().__init__(dock)
+        self._dock = dock
+
+    def eventFilter(self, obj, event) -> bool:  # noqa: ANN001
+        try:
+            if obj is self._dock and event.type() == QEvent.Type.Close:
+                mark_user_closed(self._dock.objectName())
+        except Exception:
+            pass
+        return False
+
+
+def install_close_tracker(dock: QDockWidget) -> None:
+    filt = _UserCloseTracker(dock)
+    dock.installEventFilter(filt)
+    _filters.append(filt)
+
+
 def configure_dock(dock: QDockWidget) -> None:
     """Closable + floatable + movable; narrow min width; title-bar tooltips."""
     try:
@@ -152,6 +184,7 @@ def configure_dock(dock: QDockWidget) -> None:
     filt = _TitleTipFilter(dock)
     dock.installEventFilter(filt)
     _filters.append(filt)
+    install_close_tracker(dock)
     try:
         QTimer.singleShot(0, lambda d=dock: annotate_titlebar_buttons(d))
     except Exception:
@@ -173,6 +206,11 @@ def apply_side_to_dock(dock: QDockWidget, side: str) -> None:
     try:
         vis = bool(dock.isVisible())
         floating = bool(dock.isFloating())
+    except Exception:
+        pass
+    try:
+        if is_user_closed(dock.objectName()):
+            vis = False  # Beat 13f: moving sides never reopens a user-closed dock.
     except Exception:
         pass
     try:
@@ -216,9 +254,13 @@ def tabify_tutor_docks() -> None:
 
 
 def raise_report_dock() -> None:
+    """Show + raise Report. No-op while user-closed (callers that are explicit
+    user opens clear the flag with mark_user_opened first)."""
+    if is_user_closed(REPORT_DOCK):
+        return
     for dock in list(_docks):
         try:
-            if dock.objectName() == "grok_anki_report":
+            if dock.objectName() == REPORT_DOCK:
                 dock.setVisible(True)
                 dock.raise_()
                 return
@@ -227,9 +269,12 @@ def raise_report_dock() -> None:
 
 
 def raise_grok_dock() -> None:
+    """Show + raise the Grok pane. No-op while user-closed (see raise_report_dock)."""
+    if is_user_closed(GROK_DOCK):
+        return
     for dock in list(_docks):
         try:
-            if dock.objectName() == "grok_anki_spike1":
+            if dock.objectName() == GROK_DOCK:
                 dock.setVisible(True)
                 dock.raise_()
                 return

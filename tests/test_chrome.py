@@ -26,6 +26,7 @@ from addon.chrome import (
     MENU_EXPORT,
     MENU_GROK_PANE,
     MENU_LESSON,
+    MENU_OPEN_ON_STARTUP,
     MENU_REPORT,
     MENU_SEPARATOR,
     MENU_THIS_DECK,
@@ -58,7 +59,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def test_version_beat13():
-    assert HUMAN_VERSION == "0.14.4-beat13e"
+    assert HUMAN_VERSION == "0.14.5-beat13f"
     data = json.loads((ROOT / "addon/manifest.json").read_text(encoding="utf-8"))
     assert data["human_version"] == HUMAN_VERSION
     assert DOCK_TITLE == "Report"
@@ -146,6 +147,7 @@ def test_tools_submenu_structure():
         "Grok pane",
         "Dock left",
         "Dock right",
+        "Open panel on startup",
         "---",
         "Collection",
         "Export",
@@ -162,6 +164,7 @@ def test_tools_submenu_structure():
         MENU_GROK_PANE,
         MENU_DOCK_LEFT,
         MENU_DOCK_RIGHT,
+        MENU_OPEN_ON_STARTUP,
     )
     assert NONTOGGLE_MENU_ACTIONS == (
         MENU_COLLECTION,
@@ -174,6 +177,7 @@ def test_tools_submenu_structure():
         MENU_GROK_PANE,
         MENU_DOCK_LEFT,
         MENU_DOCK_RIGHT,
+        MENU_OPEN_ON_STARTUP,
         MENU_SEPARATOR,
         MENU_COLLECTION,
         MENU_EXPORT,
@@ -396,7 +400,7 @@ def test_lesson_path_clipboard_bare_unchanged():
 def test_nav_button_qss_has_border_and_radius():
     from addon.chrome import NAV_BUTTON_QSS, HUMAN_VERSION
 
-    assert HUMAN_VERSION == "0.14.4-beat13e"
+    assert HUMAN_VERSION == "0.14.5-beat13f"
     assert "border-radius: 6px" in NAV_BUTTON_QSS
     assert "border: 1px solid" in NAV_BUTTON_QSS
     assert "font-size: 16px" in NAV_BUTTON_QSS

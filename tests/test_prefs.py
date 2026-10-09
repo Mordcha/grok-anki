@@ -71,4 +71,5 @@ def test_last_export_dir_roundtrip_and_merge(tmp_path):
     assert loaded["dock_side"] == SIDE_RIGHT
     assert loaded["last_export_dir"] == export_dir
     data = json.loads((tmp_path / PREFS_FILENAME).read_text(encoding="utf-8"))
-    assert set(data) == {"dock_side", "last_export_dir"}
+    assert set(data) == {"dock_side", "last_export_dir", "open_on_startup"}
+    assert data["open_on_startup"] is True

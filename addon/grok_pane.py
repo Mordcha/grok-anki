@@ -24,6 +24,7 @@ from .chrome import (
     TIP_GROK_PANE_ACTION,
     TIP_PUT_BACK,
 )
+from .panel_state import GROK_DOCK, is_user_closed, mark_user_closed, mark_user_opened
 from .dock_chrome import (
     apply_narrow_policy,
     current_side,
@@ -285,6 +286,8 @@ def load_url(url: str, *, paste: str | None = None) -> bool:
         _view.setUrl(QUrl(url))
     except Exception:
         return False
+    # Only reached from explicit user clicks (Grok / Lesson): clear user-closed.
+    mark_user_opened(GROK_DOCK)
     dock.setVisible(True)
     try:
         dock.raise_()
@@ -303,6 +306,8 @@ def focus_pane(*, enlarge: bool = False) -> bool:
     dock = _ensure_dock()
     if dock is None:
         return False
+    # Only reached from explicit user clicks (Grok / Lesson): clear user-closed.
+    mark_user_opened(GROK_DOCK)
     dock.setVisible(True)
     try:
         dock.raise_()
@@ -332,6 +337,10 @@ def _toggle(checked: bool) -> None:
     if dock is None:
         _sync_action(False)
         return
+    if checked:
+        mark_user_opened(GROK_DOCK)
+    else:
+        mark_user_closed(GROK_DOCK)
     dock.setVisible(checked)
 
 
@@ -364,7 +373,7 @@ def setup() -> None:
 
         def _auto_open() -> None:
             dock = _ensure_dock()
-            if dock is not None:
+            if dock is not None and not is_user_closed(GROK_DOCK):
                 dock.setVisible(True)
                 _sync_action(True)
             dump = (

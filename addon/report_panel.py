@@ -67,7 +67,14 @@ from .export_report import (
     timestamped_stem,
 )
 from .nav_history import HISTORY
-from .prefs import load_prefs, save_prefs
+from .panel_state import (
+    CARD_DOCK,
+    REPORT_DOCK,
+    is_user_closed,
+    mark_user_closed,
+    mark_user_opened,
+)
+from .prefs import anki_base_from_mw, load_prefs, open_on_startup, save_prefs
 from .graphs import CHARTJS_VERSION, collect_graph_payload, chartjs_dir
 from .lesson_pdf import export_lesson_pdf
 from .local_agg import (
@@ -140,6 +147,7 @@ _last_html: str | None = None
 _last_graphs_source: str = ""
 _last_pdf_path: str = ""
 _last_pdf_method: str = ""
+_auto_startup = False  # AUTO prove env owns startup open (Beat 2..13 bats).
 
 
 if QTextBrowser is not None:
@@ -220,6 +228,18 @@ else:  # pragma: no cover
 def _sync_action(visible: bool) -> None:
     if _action is not None:
         _action.setChecked(visible)
+
+
+def _user_open() -> None:
+    """Explicit user open (menu / This deck / Collection / jump): clear user-closed."""
+    mark_user_opened(REPORT_DOCK, CARD_DOCK)
+
+
+def _report_visible() -> bool:
+    try:
+        return bool(_dock is not None and _dock.isVisible())
+    except Exception:
+        return False
 
 
 def _sync_mode_buttons() -> None:
@@ -712,8 +732,10 @@ def refresh() -> None:
 
 
 def _set_mode(mode: str) -> None:
+    """Collection / This deck button clicks (user actions only)."""
     global _mode
     _mode = mode
+    _user_open()
     _sync_mode_buttons()
     try:
         raise_report_dock()
@@ -725,6 +747,8 @@ def _set_mode(mode: str) -> None:
 
 
 def _set_mode_visible(mode: str) -> None:
+    """Menu → Collection: explicit user open."""
+    _user_open()
     dock = _ensure_dock()
     dock.setVisible(True)
     _sync_action(True)
@@ -1029,7 +1053,8 @@ def _grab_proof(path: str | None = None) -> None:
     try:
         dest = Path(dest_s)
         dest.parent.mkdir(parents=True, exist_ok=True)
-        if _dock is not None:
+        # AUTO prove only (env-gated) and never over a user close.
+        if _dock is not None and not is_user_closed(REPORT_DOCK):
             _dock.setVisible(True)
             _dock.raise_()
             try:
@@ -1448,6 +1473,11 @@ def _ensure_dock() -> QDockWidget:
 
 
 def _toggle(checked: bool) -> None:
+    """Menu → Report (checkable). Uncheck = user close; check = explicit open."""
+    if checked:
+        _user_open()
+    else:
+        mark_user_closed(REPORT_DOCK)
     dock = _ensure_dock()
     dock.setVisible(checked)
     if checked:
@@ -1459,8 +1489,10 @@ def _toggle(checked: bool) -> None:
 
 
 def _open_this_deck(*, push: bool = True) -> None:
+    """Menu / button → This deck (or a deck jump click): explicit user open."""
     global _mode
     _mode = MODE_DECK
+    _user_open()
     dock = _ensure_dock()
     dock.setVisible(True)
     _sync_action(True)
@@ -1496,7 +1528,7 @@ def _float_then_grab() -> None:
 
 
 def setup() -> None:
-    global _action, _did_setup, _mode
+    global _action, _did_setup, _mode, _auto_startup
     if _did_setup:
         return
     _did_setup = True
@@ -1588,6 +1620,7 @@ def setup() -> None:
         or auto_beat13
         or auto_proof
     ):
+        _auto_startup = True
         from aqt import gui_hooks
 
         def _auto_open() -> None:
@@ -1595,8 +1628,9 @@ def setup() -> None:
             if side_env in ("left", "right"):
                 set_global_dock_side(side_env)
             dock = _ensure_dock()
-            dock.setVisible(True)
-            _sync_action(True)
+            if not is_user_closed(REPORT_DOCK):
+                dock.setVisible(True)
+                _sync_action(True)
             _sync_mode_buttons()
             refresh()
             if auto_grok:
@@ -1656,3 +1690,41 @@ def setup() -> None:
                 QTimer.singleShot(500, _auto_open)
         except Exception:
             pass
+    _setup_startup_open()
+
+
+def _startup_open() -> None:
+    """Beat 13f: on profile open, show Report only if prefs open_on_startup is True.
+
+    Not a reviewer/state hook; runs once per profile open. Never overrides a
+    user close in this session. AUTO prove env keeps its own opener.
+    """
+    if _auto_startup:
+        return
+    if getattr(mw, "col", None) is None:
+        return
+    if not open_on_startup(anki_base_from_mw(mw)):
+        return
+    if is_user_closed(REPORT_DOCK) or _report_visible():
+        return
+    dock = _ensure_dock()
+    dock.setVisible(True)
+    _sync_action(True)
+    _sync_mode_buttons()
+    refresh()
+
+
+def _setup_startup_open() -> None:
+    try:
+        from aqt import gui_hooks
+    except Exception:
+        return
+    hook = getattr(gui_hooks, "profile_did_open", None)
+    if hook is not None:
+        hook.append(_startup_open)
+    # Anki 26 may open the profile before add-ons finish loading.
+    try:
+        if getattr(mw, "col", None) is not None:
+            QTimer.singleShot(600, _startup_open)
+    except Exception:
+        pass

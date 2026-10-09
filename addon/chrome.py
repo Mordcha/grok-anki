@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-HUMAN_VERSION = "0.14.4-beat13e"
+HUMAN_VERSION = "0.14.5-beat13f"
 
 # Narrow enough that the user can drag the dock to ≤ ~25% of the main window.
 # Beat 8 was 200; owner rejected that as still too wide. Inner widgets must
@@ -86,6 +86,9 @@ MENU_THIS_DECK = "This deck"
 MENU_DOCK_LEFT = "Dock left"
 MENU_DOCK_RIGHT = "Dock right"
 MENU_SEPARATOR = "---"
+# Beat 13f: checkable, persisted as prefs `open_on_startup` (default True).
+MENU_OPEN_ON_STARTUP = "Open panel on startup"
+TIP_OPEN_ON_STARTUP = "Open the Grok Tutor report panel when Anki opens your profile."
 
 # Top-level Anki menubar (after Help, AnKing pattern). Not under Tools.
 # Checkable toggles first, horizontal divider, then alpha non-toggles.
@@ -94,6 +97,7 @@ CHECKABLE_MENU_ACTIONS: tuple[str, ...] = (
     MENU_GROK_PANE,
     MENU_DOCK_LEFT,
     MENU_DOCK_RIGHT,
+    MENU_OPEN_ON_STARTUP,
 )
 NONTOGGLE_MENU_ACTIONS: tuple[str, ...] = (
     MENU_COLLECTION,

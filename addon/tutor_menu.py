@@ -12,17 +12,26 @@ from aqt.qt import QAction, QMenu, qconnect
 from .chrome import (
     MENU_DOCK_LEFT,
     MENU_DOCK_RIGHT,
+    MENU_OPEN_ON_STARTUP,
     MENU_SEPARATOR,
     MENU_THIS_DECK,
     NONTOGGLE_MENU_ACTIONS,
     TIP_DOCK_LEFT,
     TIP_DOCK_RIGHT,
+    TIP_OPEN_ON_STARTUP,
     TOOLS_MENU,
     TOOLS_MENU_MNEMONIC,
     ordered_insert_index,
 )
 from .dock_chrome import current_side, load_side_from_disk, set_global_dock_side
-from .prefs import SIDE_LEFT, SIDE_RIGHT
+from .prefs import (
+    OPEN_ON_STARTUP_KEY,
+    SIDE_LEFT,
+    SIDE_RIGHT,
+    anki_base_from_mw,
+    open_on_startup,
+    save_prefs,
+)
 
 _menu: QMenu | None = None
 _actions: dict[str, QAction] = {}
@@ -191,6 +200,24 @@ def sync_side_actions(side: str | None = None) -> None:
         right.setChecked(s == SIDE_RIGHT)
 
 
+def _set_open_on_startup(checked: bool) -> None:
+    """Persist prefs `open_on_startup` (grok_anki_prefs.json). Not grok_anki_web."""
+    base = anki_base_from_mw(mw)
+    if base is not None:
+        save_prefs(base, {OPEN_ON_STARTUP_KEY: bool(checked)})
+    sync_open_on_startup_action()
+
+
+def sync_open_on_startup_action() -> None:
+    act = _actions.get(MENU_OPEN_ON_STARTUP)
+    if act is None:
+        return
+    try:
+        act.setChecked(open_on_startup(anki_base_from_mw(mw)))
+    except Exception:
+        pass
+
+
 def setup() -> None:
     global _did_setup
     if _did_setup:
@@ -211,3 +238,10 @@ def setup() -> None:
     qconnect(right.triggered, lambda _=False: set_global_dock_side(SIDE_RIGHT))
     add_tutor_action(right, MENU_DOCK_RIGHT)
     sync_side_actions()
+
+    startup = QAction(MENU_OPEN_ON_STARTUP, mw)
+    startup.setCheckable(True)
+    startup.setToolTip(TIP_OPEN_ON_STARTUP)
+    qconnect(startup.triggered, lambda checked=False: _set_open_on_startup(bool(checked)))
+    add_tutor_action(startup, MENU_OPEN_ON_STARTUP)
+    sync_open_on_startup_action()
