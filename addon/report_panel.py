@@ -37,6 +37,7 @@ from .chrome import (
     MENU_REPORT,
     MENU_THIS_DECK,
     MODE_BUTTON_QSS,
+    report_open_width,
     TEXT_SCROLL_QSS,
     TIP_COLLECTION,
     TIP_EXPORT,
@@ -148,6 +149,7 @@ _last_graphs_source: str = ""
 _last_pdf_path: str = ""
 _last_pdf_method: str = ""
 _auto_startup = False  # AUTO prove env owns startup open (Beat 2..13 bats).
+_pending_fit = False  # Beat 13g: widen once more after the next page load.
 
 
 if QTextBrowser is not None:
@@ -233,6 +235,92 @@ def _sync_action(visible: bool) -> None:
 def _user_open() -> None:
     """Explicit user open (menu / This deck / Collection / jump): clear user-closed."""
     mark_user_opened(REPORT_DOCK, CARD_DOCK)
+
+
+def _toolbar_need() -> int:
+    """Live width the button rows want (layout sizeHint incl. margins + dock frame)."""
+    if _dock is None:
+        return 0
+    try:
+        body = _dock.widget()
+        lay = body.layout() if body is not None else None
+        need = int(lay.sizeHint().width()) if lay is not None else 0
+        frame = max(0, int(_dock.width()) - int(body.width())) if body is not None else 0
+        return need + frame
+    except Exception:
+        return 0
+
+
+def _resize_dock_to(width: int) -> None:
+    if _dock is None or width <= 0:
+        return
+    try:
+        if _dock.isFloating():
+            _dock.resize(int(width), int(_dock.height()))
+        else:
+            mw.resizeDocks([_dock], [int(width)], Qt.Orientation.Horizontal)
+    except Exception:
+        pass
+
+
+def _fit_open_width(content_need: int = 0) -> None:
+    """Beat 13g: size the dock so nothing scrolls horizontally. Never sets a
+    min/fixed width (user can still drag to DOCK_MIN_WIDTH). Never shows."""
+    if _dock is None or is_user_closed(REPORT_DOCK) or not _report_visible():
+        return
+    try:
+        mw_w = int(mw.width())
+    except Exception:
+        mw_w = 0
+    target = report_open_width(
+        mw_w, toolbar_need=_toolbar_need(), content_need=content_need
+    )
+    try:
+        current = int(_dock.width())
+    except Exception:
+        current = 0
+    if target > current:
+        _resize_dock_to(target)
+
+
+def _schedule_open_width() -> None:
+    """Call after an explicit open (hidden → visible): size now-ish, re-check after load."""
+    global _pending_fit
+    _pending_fit = True
+    QTimer.singleShot(0, _fit_open_width)
+
+
+def _on_report_load_finished(ok: bool = True) -> None:
+    global _pending_fit
+    if not _pending_fit or _view is None:
+        return
+    _pending_fit = False
+
+    def _measure() -> None:
+        try:
+            page = _view.page()
+        except Exception:
+            return
+        js = (
+            "(function(){var d=document.documentElement;"
+            "return Math.max(0,d.scrollWidth-d.clientWidth);})()"
+        )
+
+        def _got(overflow) -> None:
+            try:
+                extra = int(overflow or 0)
+            except (TypeError, ValueError):
+                extra = 0
+            if extra <= 0 or _dock is None:
+                return
+            _fit_open_width(int(_dock.width()) + extra + 2)
+
+        try:
+            page.runJavaScript(js, _got)
+        except Exception:
+            pass
+
+    QTimer.singleShot(150, _measure)
 
 
 def _report_visible() -> bool:
@@ -749,8 +837,11 @@ def _set_mode(mode: str) -> None:
 def _set_mode_visible(mode: str) -> None:
     """Menu → Collection: explicit user open."""
     _user_open()
+    was_visible = _report_visible()
     dock = _ensure_dock()
     dock.setVisible(True)
+    if not was_visible:
+        _schedule_open_width()
     _sync_action(True)
     _set_mode(mode)
 
@@ -1463,6 +1554,11 @@ def _ensure_dock() -> QDockWidget:
     _style_secondary(put_back)
     title_row.addWidget(put_back)
     qconnect(dock.visibilityChanged, _on_visibility)
+    if view is not None:
+        try:
+            qconnect(view.loadFinished, _on_report_load_finished)
+        except Exception:
+            pass
     _text = text
     _view = view
     _lib_btn = lib_btn
@@ -1478,8 +1574,11 @@ def _toggle(checked: bool) -> None:
         _user_open()
     else:
         mark_user_closed(REPORT_DOCK)
+    was_visible = _report_visible()
     dock = _ensure_dock()
     dock.setVisible(checked)
+    if checked and not was_visible:
+        _schedule_open_width()
     if checked:
         try:
             raise_report_dock()
@@ -1493,8 +1592,11 @@ def _open_this_deck(*, push: bool = True) -> None:
     global _mode
     _mode = MODE_DECK
     _user_open()
+    was_visible = _report_visible()
     dock = _ensure_dock()
     dock.setVisible(True)
+    if not was_visible:
+        _schedule_open_width()
     _sync_action(True)
     _sync_mode_buttons()
     try:
@@ -1709,6 +1811,7 @@ def _startup_open() -> None:
         return
     dock = _ensure_dock()
     dock.setVisible(True)
+    _schedule_open_width()
     _sync_action(True)
     _sync_mode_buttons()
     refresh()

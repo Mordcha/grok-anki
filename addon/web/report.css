@@ -62,7 +62,8 @@ h3 { font-size: 13px; margin: 12px 0 6px; }
 }
 .grok-mix-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  /* Beat 13g: minmax(0,…) so nowrap chips never force a horizontal scroll. */
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 4px 12px;
   align-items: center;
   margin: 0 0 4px;
@@ -94,7 +95,7 @@ p, td, li, summary { font-size: 13px; }
 }
 .grok-pie-wrap {
   width: 180px;
-  max-width: 180px;
+  max-width: 100%; /* Beat 13g: was 180px fixed → shrinks instead of h-scroll. */
   height: 180px;
   margin: 0 auto 4px;
 }
@@ -120,16 +121,18 @@ canvas { display: block; max-width: 100%; }
 .grok-tree-grid {
   display: grid;
   gap: 10px 12px;
-  grid-template-columns: 1fr;
+  /* Beat 13g: minmax(0,…) — nowrap summaries ellipsize instead of h-scroll. */
+  grid-template-columns: minmax(0, 1fr);
 }
 /* Beat 13d: 2-col only when both columns fit; 3-col higher still. */
 @media (min-width: 560px) {
-  .grok-tree-grid { grid-template-columns: 1fr 1fr; }
+  .grok-tree-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (min-width: 840px) {
-  .grok-tree-grid { grid-template-columns: 1fr 1fr 1fr; }
+  .grok-tree-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 .grok-node {
+  min-width: 0;
   background: var(--canvas-overlay);
   border: 1px solid var(--border);
   border-radius: 6px;
@@ -173,8 +176,11 @@ canvas { display: block; max-width: 100%; }
   gap: 10px;
 }
 
+@media (max-width: 240px) {
+  .grok-mix-grid { grid-template-columns: minmax(0, 1fr); }
+}
 @media (max-width: 360px) {
-  .grok-pie-wrap { width: 140px; height: 140px; max-width: 140px; }
+  .grok-pie-wrap { width: 140px; height: 140px; max-width: 100%; }
   .grok-hist-wrap { height: 160px; }
 }
 @media print {

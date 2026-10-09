@@ -2,12 +2,44 @@
 
 from __future__ import annotations
 
-HUMAN_VERSION = "0.14.5-beat13f"
+HUMAN_VERSION = "0.14.6-beat13g"
 
 # Narrow enough that the user can drag the dock to ≤ ~25% of the main window.
 # Beat 8 was 200; owner rejected that as still too wide. Inner widgets must
 # also reflow (see dock_chrome.apply_narrow_policy) or Qt will ignore this.
 DOCK_MIN_WIDTH = 128
+
+# Beat 13g: open width (resizeDocks) — NOT a minimum; the user can still drag
+# down to DOCK_MIN_WIDTH. Measured offscreen (Anki 26.9.3 / PyQt6 6.11):
+#   report HTML (report.css 13g) fits with no h-scroll from a 140px viewport;
+#   primary button row (Export | This deck | Collection | Lesson) needs 302px
+#   + 12px layout margins = 314px; title row 244 + 12 = 256px.
+# Floor = 314 + 8px scrollbar + slack. Runtime also measures the live toolbar
+# sizeHint and the page's scrollWidth and takes the max, capped at 50% of mw.
+REPORT_HTML_FIT_WIDTH = 140
+REPORT_TOOLBAR_FIT_WIDTH = 314
+REPORT_OPEN_WIDTH_FLOOR = 340
+REPORT_OPEN_MAX_FRACTION = 0.5
+
+
+def report_open_width(
+    mw_width: int,
+    *,
+    toolbar_need: int = 0,
+    content_need: int = 0,
+    floor: int = REPORT_OPEN_WIDTH_FLOOR,
+    max_fraction: float = REPORT_OPEN_MAX_FRACTION,
+    min_width: int = DOCK_MIN_WIDTH,
+) -> int:
+    """Dock width on open: widest need, capped at `max_fraction` of the main window."""
+    need = max(int(floor or 0), int(toolbar_need or 0), int(content_need or 0))
+    try:
+        mw_w = int(mw_width or 0)
+    except (TypeError, ValueError):
+        mw_w = 0
+    if mw_w > 0:
+        need = min(need, int(mw_w * max_fraction))
+    return max(int(min_width), need)
 
 BTN_REFRESH = "Refresh"
 TIP_REFRESH = (
