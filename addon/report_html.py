@@ -1094,7 +1094,12 @@ _CHART_BOOT = """
   if (!el) { return; }
   var data;
   try { data = JSON.parse(el.textContent || "{}"); } catch (e) { return; }
-  Chart.defaults.color = "#e8e8e8";
+  var grokFg = "#e8e8e8";
+  try {
+    var bc = window.getComputedStyle(document.body).color;
+    if (bc) { grokFg = bc; }
+  } catch (e) {}
+  Chart.defaults.color = grokFg;
   Chart.defaults.font.family = "sans-serif";
   Chart.defaults.font.size = 11;
   Chart.defaults.borderColor = "rgba(255,255,255,0.12)";
@@ -1114,6 +1119,7 @@ _CHART_BOOT = """
         text: String(lab || ""),
         fillStyle: colors[i],
         strokeStyle: colors[i],
+        fontColor: grokFg,
         hidden: false,
         index: i
       };
@@ -1137,7 +1143,7 @@ _CHART_BOOT = """
           legend: {
             position: "bottom",
             labels: {
-              color: "#e8e8e8",
+              color: grokFg,
               font: { size: 11 },
               boxWidth: 10,
               padding: 6,

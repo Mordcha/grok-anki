@@ -1269,6 +1269,26 @@ def _on_visibility(visible: bool) -> None:
     _sync_action(visible)
 
 
+def match_nav_height(btn_back, btn_fwd, ref_btn) -> int:
+    """Pin nav button height to the reference (Grok) button's height."""
+    try:
+        h = int(ref_btn.sizeHint().height())
+    except Exception:
+        return 0
+    if h <= 0:
+        return 0
+    for b in (btn_back, btn_fwd):
+        try:
+            b.setFixedHeight(h)
+        except Exception:
+            pass
+    try:
+        ref_btn.setFixedHeight(h)
+    except Exception:
+        pass
+    return h
+
+
 def _mk_btn(parent: QWidget, text: str, tip: str, name: str, handler) -> QPushButton:
     btn = QPushButton(text, parent)
     btn.setObjectName(name)
@@ -1345,6 +1365,8 @@ def _ensure_dock() -> QDockWidget:
     _style_secondary(grok_btn)
     refresh_btn = _mk_btn(body, BTN_REFRESH, TIP_REFRESH, "grok_anki_refresh", refresh)
     _style_secondary(refresh_btn)
+    # Beat 13e: nav buttons exactly as tall as Grok/Refresh; only arrows larger.
+    match_nav_height(btn_back, btn_fwd, grok_btn)
     title_row.addWidget(btn_back)
     title_row.addWidget(btn_fwd)
     title_row.addWidget(grok_btn)

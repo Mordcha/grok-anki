@@ -707,8 +707,11 @@ def test_pie_dock_legend_white_and_label_only():
     assert 'generateLabels: grokPieGenerateLabels' in src
     pie_leg = src.split("generateLabels: grokPieGenerateLabels", 1)[0]
     pie_leg = pie_leg[pie_leg.rfind("legend:") :]
-    assert 'color: "#e8e8e8"' in pie_leg
+    assert "color: grokFg" in pie_leg
     assert 'color: "#c0c0c0"' not in pie_leg
+    # Custom generateLabels must set fontColor or Chart.js draws black text.
+    assert "fontColor: grokFg" in src
+    assert "getComputedStyle(document.body).color" in src
     assert 'text: String(lab || "")' in src
     css = (_P(__file__).resolve().parents[1] / "addon" / "web" / "report.css").read_text(
         encoding="utf-8"
@@ -745,3 +748,11 @@ def test_ds_collapsed_no_space_after_letter():
         mean_stability=0.1,
     )
     assert _ds_collapsed_text(c) == "D9.4  S0.1d"
+
+
+def test_match_nav_height_pins_to_reference():
+    import importlib, sys, types
+    from pathlib import Path as _P
+    src = (_P(__file__).resolve().parents[1] / "addon" / "report_panel.py").read_text(encoding="utf-8")
+    assert "match_nav_height(btn_back, btn_fwd, grok_btn)" in src
+    assert "b.setFixedHeight(h)" in src

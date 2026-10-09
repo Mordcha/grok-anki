@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-HUMAN_VERSION = "0.14.3-beat13d"
+HUMAN_VERSION = "0.14.4-beat13e"
 
 # Narrow enough that the user can drag the dock to ≤ ~25% of the main window.
 # Beat 8 was 200; owner rejected that as still too wide. Inner widgets must
@@ -140,7 +140,7 @@ QPushButton#grok_anki_nav_forward {
   border: 1px solid #6a6a6a;
   border-radius: 6px;
   background: #3a3a3a;
-  padding: 4px 6px;
+  padding: 0px 6px;
   min-width: 22px;
   font-size: 16px;
   font-weight: bold;
