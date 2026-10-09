@@ -33,6 +33,7 @@ from .dock_chrome import (
     raise_grok_dock,
     register_dock,
 )
+from .open_grok import url_is_safe_for_grok
 from .tutor_menu import add_tutor_action
 from .web_profile import grok_web_storage_path
 
@@ -258,12 +259,29 @@ def _ensure_dock() -> QDockWidget | None:
         mw.addDockWidget(qt_area(current_side()), dock)
         register_dock(dock)
         qconnect(dock.visibilityChanged, _sync_action)
+        qconnect(dock.visibilityChanged, _recover_if_oversized)
         _view = view
         _dock = dock
         return dock
     except Exception as e:
         _hud(f"{BLOCK} ({type(e).__name__}: {e})")
         return None
+
+
+def _recover_if_oversized(visible: bool = True) -> None:
+    """Beat 13h: Grok tab shown while the pane holds an over-long URL (e.g. a
+    431 error page from an old ?q= prefill) → load bare grok.com instead."""
+    if not visible or _view is None:
+        return
+    try:
+        current = _view.url().toString()
+    except Exception:
+        return
+    if current and not url_is_safe_for_grok(current):
+        try:
+            _view.setUrl(QUrl(GROK_URL))
+        except Exception:
+            pass
 
 
 def schedule_paste(text: str) -> None:
@@ -282,6 +300,9 @@ def load_url(url: str, *, paste: str | None = None) -> bool:
         return False
     if paste is not None:
         _pending_paste = paste
+    if not url_is_safe_for_grok(url):
+        # Beat 13h: never send grok.com an over-long URL (HTTP 431).
+        url = GROK_URL
     try:
         _view.setUrl(QUrl(url))
     except Exception:
