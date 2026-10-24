@@ -979,6 +979,11 @@ def _sorted_tree_clusters(clusters: Sequence[Cluster]) -> list[Cluster]:
     )
 
 
+def _tag_subhead(title: str) -> str:
+    """Smaller than the primary Tags / Subdecks / Decks h2."""
+    return f'<h3 class="grok-tag-sub">{_esc(title)}</h3>'
+
+
 def _tag_nodes(report: Report) -> str:
     """Extra tag rows (flat N5–N1 and any tag the single key dropped)."""
     tags = [c for c in report.tag_clusters if c.error is None and c.label]
@@ -996,8 +1001,8 @@ def _tag_nodes(report: Report) -> str:
         for c in tags
     ]
     return (
-        '<h3 class="grok-tag-head">Tags</h3>'
-        '<div class="grok-tree-grid">' + "".join(bits) + "</div>"
+        _tag_subhead("Single tags")
+        + '<div class="grok-tree-grid">' + "".join(bits) + "</div>"
     )
 
 
@@ -1065,7 +1070,10 @@ def _tree_html(report: Report) -> str:
         )
     grid = ""
     if nodes:
-        grid = '<div class="grok-tree-grid">' + "".join(nodes) + "</div>"
+        # "Tag groups" only when the extra-tag section is also present.
+        # A report with no single tags keeps the one primary header.
+        head = _tag_subhead("Tag groups") if tag_html else ""
+        grid = head + '<div class="grok-tree-grid">' + "".join(nodes) + "</div>"
     return (
         '<section class="grok-tree">'
         + header
