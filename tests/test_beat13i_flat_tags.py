@@ -184,7 +184,15 @@ def test_leaf_this_deck_lists_n5_through_n1():
         assert tag in plain
     assert "query=" not in html
     assert "flds" not in html
-    assert "<h2>Tags</h2>" in html
+    assert html.count("<h2>Tags</h2>") == 1
+    assert '<h3 class="grok-tag-sub">Tag groups</h3>' in html
+    assert '<h3 class="grok-tag-sub">Single tags</h3>' in html
+    assert ">Tags</h3>" not in html
+    assert html.index("<h2>Tags</h2>") < html.index("D = difficulty, S = stability")
+    assert html.index("D = difficulty, S = stability") < html.index(">Tag groups<")
+    assert html.index(">Tag groups<") < html.index("linguistics::japanese::common")
+    assert html.index("linguistics::japanese::common") < html.index(">Single tags<")
+    assert html.index(">Single tags<") < html.index("grok-anki:tag?tag=N5")
     # Charts stay on the one weakness key (no double-count).
     assert report.clusters[0].n_new == 1
     assert sum(n for _lab, n, _c in pie_from_clusters(report.clusters)) == 1
@@ -218,7 +226,9 @@ def test_parent_this_deck_lists_tags_beside_subdecks():
     assert set(JLPT) <= listed
     html = format_report_html(report)
     assert "<h2>Subdecks</h2>" in html
-    assert '<h3 class="grok-tag-head">Tags</h3>' in html
+    assert '<h3 class="grok-tag-sub">Single tags</h3>' in html
+    assert "Tag groups" not in html
+    assert ">Tags</h3>" not in html
     for tag in JLPT:
         assert f"grok-anki:tag?tag={tag}" in html
     assert "query=" not in html
@@ -233,7 +243,12 @@ def test_collection_lists_jlpt_tags_missing_from_hardest_sample():
     assert set(JLPT) <= listed
     assert "grok-smoke" not in listed
     html = format_report_html(report)
-    assert "<h2>Tags</h2>" in html
+    assert html.count("<h2>Tags</h2>") == 1
+    assert '<h3 class="grok-tag-sub">Tag groups</h3>' in html
+    assert '<h3 class="grok-tag-sub">Single tags</h3>' in html
+    assert ">Tags</h3>" not in html
+    tree = html.split('<section class="grok-tree">', 1)[1]
+    assert tree.index(">Tag groups<") < tree.index("Med::TOP200") < tree.index(">Single tags<")
     assert "Med::TOP200" in html
     for tag in JLPT:
         assert f"grok-anki:tag?tag={tag}" in html

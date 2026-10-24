@@ -47,6 +47,14 @@ p.grok-ds-key {
   margin: 0 0 8px;
 }
 h3 { font-size: 13px; margin: 12px 0 6px; }
+/* Under the primary Tags h2 (15px, bold, underlined). Not a second title. */
+h3.grok-tag-sub {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--fg-subtle);
+  margin: 8px 0 4px;
+  border-bottom: none;
+}
 /* Counts legend is PDF-only; dock uses Chart.js labels without counts. */
 .grok-legend,
 .grok-pie-legend {
