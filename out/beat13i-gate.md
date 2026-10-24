@@ -21,7 +21,7 @@ Those tags are listed next to the existing key. On a parent deck they sit in a T
 
 ## Bot
 
-`.venv/bin/python -m pytest tests/ -q` — run after this commit; result is in the PR.
+`.venv/bin/python -m pytest tests/ -q` — **270 passed, 1 skipped** (2026-10-24, branch `cursor/n5-flat-tags-890b`).
 
 ## Owner click-through (Desktop and Laptop)
 
