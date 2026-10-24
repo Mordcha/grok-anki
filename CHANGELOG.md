@@ -1,9 +1,5 @@
 # Changelog
 
-## 2026-10-24 (13i)
-
-- Beat 13i: Collection and This deck list flat tags such as N5, N4, N3, N2, and N1. The panel was keeping one key per card (longest allowlisted `::` tag, or the deck path when the deck has subdecks), so a short tag on the note never became a row. There is no saved tag list; each report reads `notes.tags` again. Charts and Lesson still use the single weakness key (no double-count, no card text). `grok_anki_web` unchanged. `0.14.8-beat13i`. Gate: `out/beat13i-gate.md`.
-
 ## 2026-09-20 (13c)
 
 - Beat 13c FIX PASS: pie dock legend muted `#c0c0c0` + labels without counts (PDF HTML legend keeps counts); D/S `D9.4  S0.1d`; export skips Explorer reveal by default; nav ←→ bordered larger hit; no Report refresh on dock visibility/refocus; primary Export/This deck/Collection/Lesson fixed max-width centered. `0.14.2-beat13c`. Gate: `out/beat13c-fix.md`.
@@ -70,3 +66,7 @@
 - Private repo created.
 - PARA Project + Chief brief + Tutor Runs + Run log entry filed.
 - No add-on code.
+
+## 2026-10-24 (13i)
+
+- Beat 13i: Collection and This deck list flat tags such as N5, N4, N3, N2, and N1. The panel was keeping one key per card (longest allowlisted `::` tag, or the deck path when the deck has subdecks), so a short tag on the note never became a row. There is no saved tag list; each report reads `notes.tags` again. Charts and Lesson still use the single weakness key (no double-count, no card text). `grok_anki_web` unchanged. `0.14.8-beat13i`. Gate: `out/beat13i-gate.md`. Placed at the end of this file so it merges with the 13d–13h changelog block.
