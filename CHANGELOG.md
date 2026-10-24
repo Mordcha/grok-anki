@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-10-24 (13j)
+
+- Beat 13j: the tag tree has one **Tags** header. Grouping-key rows sit under **Tag groups**. The extra tags from 13i (N5–N1 and any tag that did not win the key) sit under **Single tags**. Those subheaders are smaller and quieter than the primary header. An empty subsection hides its subheader. On a deck with subdecks the top header stays **Subdecks**, and the extra tags use **Single tags**. Charts and Lesson still use the one weakness key. `grok_anki_web` unchanged. `0.14.9-beat13j`. Gate: `out/beat13j-gate.md`.
+
 ## 2026-10-09 (13h)
 
 - Beat 13h: Grok button never sends an over-long `?q=` (grok.com HTTP 431). `GROK_URL_MAX` **2048** (code comment, measured 2026-10-09: curl 200 at 7765 chars, 431 at 7788; QtWebEngine 431 at 7299). `open_sanitized` still embeds `https://grok.com/?q=` under that cap (`PATH_EMBED`). Over the cap: copy the prompt (`PATH_CLIPBOARD`, “prompt copied — paste in Grok”) and load bare `https://grok.com` in the pane; if the pane is down, open that bare origin externally. `grok_pane.load_url` substitutes `https://grok.com` before `setUrl` when the URL is over the cap. Showing the Grok dock reloads bare grok.com if the current URL is over the cap, and that recovery does not open the dock. Short prompts still prefill. Lesson `PATH_CLIPBOARD_BARE` unchanged. `0.14.7-beat13h`.

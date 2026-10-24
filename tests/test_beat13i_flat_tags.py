@@ -116,9 +116,9 @@ def _jlpt_supplement() -> dict:
 
 
 def test_version_and_web_profile_unchanged():
-    assert HUMAN_VERSION == "0.14.8-beat13i"
+    assert HUMAN_VERSION == "0.14.9-beat13j"
     manifest = json.loads((ROOT / "addon/manifest.json").read_text(encoding="utf-8"))
-    assert manifest["human_version"] == "0.14.8-beat13i"
+    assert manifest["human_version"] == "0.14.9-beat13j"
     assert PROFILE_DIRNAME == "grok_anki_web"
 
 
