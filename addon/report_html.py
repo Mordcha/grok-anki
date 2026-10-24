@@ -390,6 +390,9 @@ def grouping_noun(report: Report) -> str:
     """User-facing grouping word: tags / subdecks / decks. Never 'cluster'."""
     if report.breakdown == BREAKDOWN_SUBDECK:
         return "subdecks"
+    # Flat tags (N5–N1) are listed even when the weakness key is a deck path.
+    if report.tag_clusters:
+        return "tags"
     if report.breakdown == BREAKDOWN_SCHEMA:
         return "tags"
     if report.breakdown == BREAKDOWN_DECK:
@@ -976,10 +979,32 @@ def _sorted_tree_clusters(clusters: Sequence[Cluster]) -> list[Cluster]:
     )
 
 
+def _tag_nodes(report: Report) -> str:
+    """Extra tag rows (flat N5–N1 and any tag the single key dropped)."""
+    tags = [c for c in report.tag_clusters if c.error is None and c.label]
+    if not tags:
+        return ""
+    shown = _compact_shown(tags)
+    bits = [
+        _node_html(
+            c,
+            shown=shown.get(c.label),
+            jump=False,
+            tag_jump=True,
+            open_=False,
+        )
+        for c in tags
+    ]
+    return (
+        '<h3 class="grok-tag-head">Tags</h3>'
+        '<div class="grok-tree-grid">' + "".join(bits) + "</div>"
+    )
+
+
 def _tree_html(report: Report) -> str:
     """One expandable <details> tree under Subdecks / Tags / Decks."""
     clusters = list(report.clusters)
-    signal = has_review_signal(clusters)
+    signal = has_review_signal([*clusters, *report.tag_clusters])
     note = "" if signal else "<p>(no review signal yet)</p>"
     header = _tree_header(report)
     if report.breakdown == BREAKDOWN_SUBDECK:
@@ -1005,6 +1030,7 @@ def _tree_html(report: Report) -> str:
         extra = ""
         if child_bits:
             extra = '<div class="grok-children">' + "".join(child_bits) + "</div>"
+        extra += _tag_nodes(report)
         return (
             '<section class="grok-tree">'
             + header
@@ -1020,7 +1046,8 @@ def _tree_html(report: Report) -> str:
             + "</section>"
         )
     ordered = _sorted_tree_clusters(clusters)
-    if not ordered:
+    tag_html = _tag_nodes(report)
+    if not ordered and not tag_html:
         msg = "(no review signal yet)" if not signal else "(none)"
         return f'<section class="grok-tree">{header}<p>{msg}</p></section>'
     shown_map = _compact_shown(ordered)
@@ -1036,13 +1063,16 @@ def _tree_html(report: Report) -> str:
                 open_=False,
             )
         )
+    grid = ""
+    if nodes:
+        grid = '<div class="grok-tree-grid">' + "".join(nodes) + "</div>"
     return (
         '<section class="grok-tree">'
         + header
         + note
-        + '<div class="grok-tree-grid">'
-        + "".join(nodes)
-        + "</div></section>"
+        + grid
+        + tag_html
+        + "</section>"
     )
 
 

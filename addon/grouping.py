@@ -152,6 +152,40 @@ def _tags(tags: Sequence[str] | str | None) -> list[str]:
     return [t for t in tags if t]
 
 
+def note_tag_list(tags: Sequence[str] | str | None) -> list[str]:
+    """Every tag on the note, including short flat tags such as N5.
+
+    No allowlist and no `::` requirement. First-seen order. This is the
+    panel list, not the single weakness-unit key.
+    """
+    out: list[str] = []
+    seen: set[str] = set()
+    for raw in _tags(tags):
+        tag = str(raw).strip()
+        if not tag or tag in seen:
+            continue
+        seen.add(tag)
+        out.append(tag)
+    return out
+
+
+def is_flat_tag(tag: str | None) -> bool:
+    """A tag with no `::`. N5 is flat. `linguistics::japanese::common` is not."""
+    s = str(tag or "").strip()
+    return bool(s) and "::" not in s
+
+
+# Short flat tags are the ones a `::` / allowlist key always dropped (N5–N1
+# are length 2). The cap below only reserves panel rows for them. Longer
+# flat tags are still listed until the frequency cap fills.
+SHORT_FLAT_TAG_MAX = 4
+
+
+def is_short_flat_tag(tag: str | None) -> bool:
+    s = str(tag or "").strip()
+    return is_flat_tag(s) and len(s) <= SHORT_FLAT_TAG_MAX
+
+
 def _allowlisted(tag: str) -> bool:
     return any(tag.startswith(p) for p in ALLOWLIST_PREFIXES)
 

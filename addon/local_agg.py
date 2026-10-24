@@ -9,15 +9,19 @@ from __future__ import annotations
 import os
 from collections import Counter
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Protocol
 
 from .grouping import (
+    BOT_SMOKE_TAG,
     collection_card_grouping_key,
     deck_card_grouping_key,
     display_cluster_label,
     grouping_key,
+    is_flat_tag,
+    is_short_flat_tag,
     leaf_deck_label,
+    note_tag_list,
 )
 from .queries import sample_queries
 
@@ -108,6 +112,9 @@ class Report:
     mode: str = MODE_LIBRARY
     scope: str = ""
     breakdown: str = ""
+    # Tags the single grouping key dropped (flat N5, shorter tags, …).
+    # Listed in the panel. Not folded into chart/lesson totals.
+    tag_clusters: list[Cluster] = field(default_factory=list)
 
 
 def allowlisted_queries() -> frozenset[str]:
@@ -495,14 +502,117 @@ def _query_cluster(
     today: int | None,
     cap: int,
 ) -> Cluster:
+    cluster, _rows = _load_query(source, query, label, today=today, cap=cap)
+    return cluster
+
+
+def _load_query(
+    source: CardSource,
+    query: str,
+    label: str,
+    *,
+    today: int | None,
+    cap: int,
+) -> tuple[Cluster, list[CardRow]]:
     try:
         ids = list(source.find_cards(query))
     except Exception as exc:
-        return _error_cluster(query, label, exc)
+        return _error_cluster(query, label, exc), []
     count = len(ids)
     sample_ids = ids[:cap]
     rows = list(source.card_rows(sample_ids)) if sample_ids else []
-    return cluster_from_rows(query, count, rows, today=today, label=label)
+    return cluster_from_rows(query, count, rows, today=today, label=label), rows
+
+
+def _accumulate_listed_tags(
+    groups: dict[str, list[CardRow]],
+    rows: Sequence[CardRow],
+    *,
+    already: set[str],
+) -> None:
+    """Add every tag the single grouping key did not already use.
+
+    Flat tags (N5) and shorter hierarchical tags both count. `grok-smoke`
+    stays plumbing, not a panel row. There is no tag cache.
+    """
+    for row in rows:
+        for tag in note_tag_list(row.tags):
+            if tag == BOT_SMOKE_TAG or tag in already:
+                continue
+            groups.setdefault(tag, []).append(row)
+
+
+def select_listed_tag_clusters(
+    clusters: Sequence[Cluster], *, limit: int
+) -> list[Cluster]:
+    """Panel tag rows. Short flat tags (N5–N1) are kept even when the cap fills."""
+    live = [
+        c
+        for c in clusters
+        if c.error is None and c.count > 0 and (c.label or "").strip()
+    ]
+    short = [c for c in live if is_short_flat_tag(c.label)]
+    short_labels = {c.label for c in short}
+    rest = [c for c in live if c.label not in short_labels]
+    rest.sort(key=lambda c: (-int(c.count), c.label))
+    room = max(0, int(limit) - len(short))
+    chosen = list(short) + rest[:room]
+    chosen.sort(key=lambda c: c.label.lower())
+    return chosen
+
+
+def _listed_tag_clusters(
+    groups: dict[str, list[CardRow]],
+    *,
+    query: str,
+    today: int | None,
+    per_cluster_cap: int,
+    limit: int,
+    totals: dict[str, int] | None = None,
+) -> list[Cluster]:
+    built: list[Cluster] = []
+    for key in sorted(groups):
+        grows = groups[key]
+        total = len(grows) if not totals else int(totals.get(key, len(grows)))
+        sample = grows[:per_cluster_cap]
+        built.append(
+            cluster_from_rows(query, total, sample, today=today, label=key)
+        )
+    return select_listed_tag_clusters(built, limit=limit)
+
+
+def _supplement_flat_tag_groups(
+    source: CardSource,
+) -> dict[str, tuple[int, list[CardRow]]]:
+    """Flat tags the hardest-first sample can miss. Empty if the source has none."""
+    fn = getattr(source, "supplement_flat_tag_groups", None)
+    if not callable(fn):
+        return {}
+    try:
+        raw = fn()
+    except Exception:
+        return {}
+    if not isinstance(raw, dict):
+        return {}
+    out: dict[str, tuple[int, list[CardRow]]] = {}
+    for key, payload in raw.items():
+        tag = str(key or "").strip()
+        if not is_flat_tag(tag) or tag == BOT_SMOKE_TAG:
+            continue
+        if not isinstance(payload, tuple) or len(payload) != 2:
+            continue
+        total, rows = payload
+        try:
+            n = int(total)
+        except (TypeError, ValueError):
+            continue
+        if n <= 0:
+            continue
+        sample = [r for r in (rows or []) if isinstance(r, CardRow)]
+        if not sample:
+            continue
+        out[tag] = (n, sample)
+    return out
 
 
 def _cap_clusters(clusters: Sequence[Cluster], limit: int = CLUSTER_CAP) -> list[Cluster]:
@@ -545,29 +655,32 @@ def build_deck_report(
     """Current deck including subdecks. Scheduling attrs only.
 
     No children: `deck:"Name"` (Anki includes nested) grouped by hierarchical
-    tag path else deck name.
+    tag path else deck name. Every other tag on those cards, including flat
+    N5–N1, is listed beside that key.
     Children: parent exact + each child (or `deck:"Name::*"` when the tree is
-    large), labeled by subdeck path. Tag clustering alone is not used then.
+    large), labeled by subdeck path. Tags on those cards are listed too
+    (the subdeck tree is not a substitute for the tag list).
     """
     scope = deck_name.strip()
     today = _source_today(source)
     children = list_child_deck_names(source, scope)
     if children:
         clusters: list[Cluster] = []
+        tag_rows: list[CardRow] = []
         parent_q = deck_exact_query(scope)
-        clusters.append(
-            _query_cluster(
-                source, parent_q, scope, today=today, cap=per_cluster_cap
-            )
+        parent_cluster, parent_rows = _load_query(
+            source, parent_q, scope, today=today, cap=per_cluster_cap
         )
+        clusters.append(parent_cluster)
+        tag_rows.extend(parent_rows)
         if len(children) <= cluster_cap:
             for child in children:
                 cq = deck_exact_query(child)
-                clusters.append(
-                    _query_cluster(
-                        source, cq, child, today=today, cap=per_cluster_cap
-                    )
+                child_cluster, child_rows = _load_query(
+                    source, cq, child, today=today, cap=per_cluster_cap
                 )
+                clusters.append(child_cluster)
+                tag_rows.extend(child_rows)
         else:
             child_q = deck_children_query(scope)
             try:
@@ -576,6 +689,7 @@ def build_deck_report(
                 clusters.append(_error_cluster(child_q, scope + "::*", exc))
             else:
                 rows = list(source.card_rows(ids[: COLLECTION_CARD_CAP]))
+                tag_rows.extend(rows)
                 groups: dict[str, list[CardRow]] = {}
                 for r in rows:
                     key = (r.deck_name or "").strip() or child_q
@@ -590,6 +704,17 @@ def build_deck_report(
                 )
         clusters = [c for c in clusters if c.count > 0 or c.error]
         clusters = _cap_clusters(clusters, cluster_cap)
+        tag_groups: dict[str, list[CardRow]] = {}
+        _accumulate_listed_tags(
+            tag_groups, tag_rows, already={c.label for c in clusters}
+        )
+        tag_clusters = _listed_tag_clusters(
+            tag_groups,
+            query=parent_q,
+            today=today,
+            per_cluster_cap=per_cluster_cap,
+            limit=cluster_cap,
+        )
         strengths, weaknesses = rank_clusters(clusters)
         return Report(
             clusters=clusters,
@@ -598,6 +723,7 @@ def build_deck_report(
             mode=MODE_DECK,
             scope=scope,
             breakdown=BREAKDOWN_SUBDECK,
+            tag_clusters=tag_clusters,
         )
 
     q = deck_find_query(scope)
@@ -628,6 +754,15 @@ def build_deck_report(
         clusters = _clusters_from_grouped_rows(
             q, groups, today=today, per_cluster_cap=cap
         )
+    tag_groups: dict[str, list[CardRow]] = {}
+    _accumulate_listed_tags(tag_groups, rows, already=set(groups))
+    tag_clusters = _listed_tag_clusters(
+        tag_groups,
+        query=q,
+        today=today,
+        per_cluster_cap=cap,
+        limit=cluster_cap,
+    )
     strengths, weaknesses = rank_clusters(clusters)
     return Report(
         clusters=clusters,
@@ -635,6 +770,7 @@ def build_deck_report(
         weaknesses=weaknesses,
         mode=MODE_DECK,
         scope=scope,
+        tag_clusters=tag_clusters,
     )
 
 
@@ -650,6 +786,11 @@ def build_collection_report(
     Group: SCHEMA `collection_card_grouping_key` (Med:: / allowlisted tags)
     else full deck/subdeck path. Caps: COLLECTION_CARD_CAP ids, PER_CLUSTER_CAP
     rows/cluster, CLUSTER_CAP clusters. Header copy: collection_cap_header().
+
+    Tags that lose that single key (flat N5–N1, any shorter tag on the
+    sample) are listed in `tag_clusters`. Flat tags missing from the
+    hardest-first sample are filled from `supplement_flat_tag_groups`
+    when the source provides it (tags + scheduling columns only).
     """
     today = _source_today(source)
     n = max(0, min(int(cap), COLLECTION_CARD_CAP))
@@ -703,9 +844,30 @@ def build_collection_report(
         per_cluster_cap=per_cluster_cap,
     )
     clusters = _cap_clusters(clusters, cluster_cap)
+    tag_groups: dict[str, list[CardRow]] = {}
+    _accumulate_listed_tags(tag_groups, rows, already=set(groups))
+    tag_totals: dict[str, int] = {key: len(grows) for key, grows in tag_groups.items()}
+    extra = _supplement_flat_tag_groups(source)
+    for tag, payload in extra.items():
+        if not is_flat_tag(tag) or tag == BOT_SMOKE_TAG or tag in groups:
+            continue
+        total, sample_rows = payload
+        sample = [r for r in sample_rows if isinstance(r, CardRow)]
+        if not sample or int(total) <= 0:
+            continue
+        tag_groups[tag] = sample
+        tag_totals[tag] = int(total)
+    tag_clusters = _listed_tag_clusters(
+        tag_groups,
+        query=COLLECTION_SCAN_QUERY,
+        today=today,
+        per_cluster_cap=per_cluster_cap,
+        limit=cluster_cap,
+        totals=tag_totals,
+    )
     strengths, weaknesses = rank_clusters(clusters)
     breakdown = BREAKDOWN_SCHEMA if used_schema else BREAKDOWN_DECK
-    if not clusters:
+    if not clusters and not tag_clusters:
         breakdown = BREAKDOWN_SCHEMA
     return Report(
         clusters=clusters,
@@ -714,6 +876,7 @@ def build_collection_report(
         mode=MODE_COLLECTION,
         scope="",
         breakdown=breakdown,
+        tag_clusters=tag_clusters,
     )
 
 
@@ -808,6 +971,12 @@ def format_report(report: Report) -> str:
         lines.append("  (none)")
     else:
         for c in report.weaknesses:
+            lines.append(f"  {format_cluster_line(c)}")
+
+    if report.tag_clusters:
+        lines.append("")
+        lines.append("Tags")
+        for c in report.tag_clusters:
             lines.append(f"  {format_cluster_line(c)}")
 
     errors = [c for c in report.clusters if c.error]
@@ -919,6 +1088,55 @@ def _col_all_deck_names(col: object) -> list[str]:
     return out
 
 
+def _as_int(val: object, default: int = 0) -> int:
+    try:
+        return int(val)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return default
+
+
+def _sched_tag_tuple(
+    item: object,
+) -> tuple[int, int, int, int, int, int, int | None, str] | None:
+    """(id, queue, factor, lapses, ivl, reps, due, tags) from one SQL row."""
+    if isinstance(item, dict):
+        try:
+            seq = [
+                item["id"],
+                item["queue"],
+                item["factor"],
+                item["lapses"],
+                item["ivl"],
+                item["reps"],
+                item["due"],
+                item["tags"],
+            ]
+        except KeyError:
+            return None
+    else:
+        try:
+            seq = list(item)  # type: ignore[arg-type]
+        except TypeError:
+            return None
+    if len(seq) < 8:
+        return None
+    tags = str(seq[7] or "")
+    if not tags.strip():
+        return None
+    due_raw = seq[6]
+    due = None if due_raw is None else _as_int(due_raw)
+    return (
+        _as_int(seq[0]),
+        _as_int(seq[1]),
+        _as_int(seq[2]),
+        _as_int(seq[3]),
+        _as_int(seq[4]),
+        _as_int(seq[5]),
+        due,
+        tags,
+    )
+
+
 class AnkiColSource:
     """mw.col adapter. Public card + tags-column only. No note fields."""
 
@@ -957,6 +1175,61 @@ class AnkiColSource:
             if len(out) >= n:
                 break
         return out
+
+    def supplement_flat_tag_groups(self) -> dict[str, tuple[int, list[CardRow]]]:
+        """Flat tags on any note, not only the hardest-first card sample.
+
+        One read of scheduling columns + `notes.tags`. No flds/sfld, no note
+        fields, no collection writes. Short flat tags (N5–N1) are always
+        returned. Other flat tags fill up to CLUSTER_CAP by card count.
+        """
+        db = getattr(self.col, "db", None)
+        if db is None:
+            return {}
+        all_fn = getattr(db, "all", None)
+        if not callable(all_fn):
+            return {}
+        sql = (
+            "select c.id, c.queue, c.factor, c.lapses, c.ivl, c.reps, c.due, n.tags "
+            "from cards c join notes n on c.nid = n.id "
+            "where n.tags != ''"
+        )
+        try:
+            raw = all_fn(sql)
+        except Exception:
+            return {}
+        counts: dict[str, int] = {}
+        buckets: dict[str, list[CardRow]] = {}
+        for item in raw or []:
+            row = _sched_tag_tuple(item)
+            if row is None:
+                continue
+            _cid, queue, factor, lapses, ivl, reps, due, tags = row
+            for tag in note_tag_list(tags):
+                if not is_flat_tag(tag) or tag == BOT_SMOKE_TAG:
+                    continue
+                counts[tag] = counts.get(tag, 0) + 1
+                bucket = buckets.setdefault(tag, [])
+                if len(bucket) < PER_CLUSTER_CAP:
+                    bucket.append(
+                        CardRow(
+                            queue=queue,
+                            factor=factor,
+                            lapses=lapses,
+                            ivl=ivl,
+                            reps=reps,
+                            due=due,
+                            deck_name="",
+                            tags=tags,
+                        )
+                    )
+        short = sorted(tag for tag in counts if is_short_flat_tag(tag))
+        others = sorted(
+            (tag for tag in counts if tag not in short),
+            key=lambda tag: (-counts[tag], tag),
+        )
+        chosen = short + others[:CLUSTER_CAP]
+        return {tag: (counts[tag], buckets.get(tag, [])) for tag in chosen if buckets.get(tag)}
 
     def child_deck_names(self, parent: str) -> list[str]:
         return _col_child_deck_names(self.col, parent)

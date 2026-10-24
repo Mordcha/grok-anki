@@ -40,6 +40,19 @@ def test_grouping_key_matches_aggregator():
     ]
     assert addon_grouping.compact_labels(sample) == agg_grouping.compact_labels(sample)
     assert addon_grouping.KNOWN_REDUNDANT_HEADS == agg_grouping.KNOWN_REDUNDANT_HEADS
+    assert addon_grouping.SHORT_FLAT_TAG_MAX == agg_grouping.SHORT_FLAT_TAG_MAX
+    jlpt = "N5 linguistics::japanese::common N5 N1"
+    assert addon_grouping.note_tag_list(jlpt) == agg_grouping.note_tag_list(jlpt)
+    assert addon_grouping.note_tag_list(jlpt) == [
+        "N5",
+        "linguistics::japanese::common",
+        "N1",
+    ]
+    assert addon_grouping.is_flat_tag("N5") and not addon_grouping.is_flat_tag(
+        "linguistics::japanese::common"
+    )
+    assert addon_grouping.is_short_flat_tag("N5")
+    assert not addon_grouping.is_short_flat_tag("linguistics::japanese::common")
 
 
 def test_query_lists_match():
