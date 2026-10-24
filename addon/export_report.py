@@ -114,6 +114,11 @@ def format_export_markdown(report: Report) -> str:
 
     _section("Strengths", report.strengths)
     _section("Weaknesses", report.weaknesses)
+    if report.tag_clusters:
+        lines.append("## Tags")
+        for c in report.tag_clusters:
+            lines.append(format_cluster_line(c))
+        lines.append("")
     errors = [c for c in report.clusters if c.error]
     if errors:
         lines.append("## Errors")

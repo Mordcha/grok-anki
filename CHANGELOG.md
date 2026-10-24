@@ -86,3 +86,7 @@
 - Private repo created.
 - PARA Project + Chief brief + Tutor Runs + Run log entry filed.
 - No add-on code.
+
+## 2026-10-24 (13i)
+
+- Beat 13i: Collection and This deck list flat tags such as N5, N4, N3, N2, and N1. The panel was keeping one key per card (longest allowlisted `::` tag, or the deck path when the deck has subdecks), so a short tag on the note never became a row. There is no saved tag list; each report reads `notes.tags` again. Charts and Lesson still use the single weakness key (no double-count, no card text). `grok_anki_web` unchanged. `0.14.8-beat13i`. Gate: `out/beat13i-gate.md`. Placed at the end of this file so it merges with the 13d–13h changelog block.

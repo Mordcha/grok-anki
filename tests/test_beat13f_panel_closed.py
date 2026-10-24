@@ -129,9 +129,9 @@ def test_menu_has_open_on_startup_toggle():
 
 
 def test_version_bumped():
-    assert HUMAN_VERSION == "0.14.7-beat13h"
+    assert HUMAN_VERSION == "0.14.8-beat13i"
     manifest = json.loads((ADDON / "manifest.json").read_text(encoding="utf-8"))
-    assert manifest["human_version"] == "0.14.7-beat13h"
+    assert manifest["human_version"] == "0.14.8-beat13i"
 
 
 # ---------------------------------------------------------------- source checks

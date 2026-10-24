@@ -59,7 +59,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def test_version_beat13():
-    assert HUMAN_VERSION == "0.14.7-beat13h"
+    assert HUMAN_VERSION == "0.14.8-beat13i"
     data = json.loads((ROOT / "addon/manifest.json").read_text(encoding="utf-8"))
     assert data["human_version"] == HUMAN_VERSION
     assert DOCK_TITLE == "Report"
@@ -400,7 +400,7 @@ def test_lesson_path_clipboard_bare_unchanged():
 def test_nav_button_qss_has_border_and_radius():
     from addon.chrome import NAV_BUTTON_QSS, HUMAN_VERSION
 
-    assert HUMAN_VERSION == "0.14.7-beat13h"
+    assert HUMAN_VERSION == "0.14.8-beat13i"
     assert "border-radius: 6px" in NAV_BUTTON_QSS
     assert "border: 1px solid" in NAV_BUTTON_QSS
     assert "font-size: 16px" in NAV_BUTTON_QSS
