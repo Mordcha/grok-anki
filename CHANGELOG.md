@@ -1,5 +1,25 @@
 # Changelog
 
+## 2026-10-09 (13h)
+
+- Beat 13h: Grok button never sends an over-long `?q=` (grok.com HTTP 431). `GROK_URL_MAX` **2048** (code comment, measured 2026-10-09: curl 200 at 7765 chars, 431 at 7788; QtWebEngine 431 at 7299). `open_sanitized` still embeds `https://grok.com/?q=` under that cap (`PATH_EMBED`). Over the cap: copy the prompt (`PATH_CLIPBOARD`, “prompt copied — paste in Grok”) and load bare `https://grok.com` in the pane; if the pane is down, open that bare origin externally. `grok_pane.load_url` substitutes `https://grok.com` before `setUrl` when the URL is over the cap. Showing the Grok dock reloads bare grok.com if the current URL is over the cap, and that recovery does not open the dock. Short prompts still prefill. Lesson `PATH_CLIPBOARD_BARE` unchanged. `0.14.7-beat13h`.
+
+## 2026-10-09 (13g)
+
+- Beat 13g: Report panel opens wide enough for no horizontal scroll. `report_open_width` is the max of floor **340**, the live toolbar `sizeHint`, and page overflow, capped at **50%** of the main window, and never below `DOCK_MIN_WIDTH` **128** (still draggable to the min; not a new minimum or fixed width). Explicit opens (Report toggle, This deck, Collection, startup) size with `resizeDocks` when docked and `resize` when floating, and do not show a user-closed dock. After `loadFinished`, `scrollWidth - clientWidth` widens once if the page still overflows. CSS: `.grok-mix-grid` / `.grok-tree-grid` use `minmax(0, 1fr)`; `.grok-node` `min-width: 0`; `.grok-pie-wrap` `max-width: 100%` (was a fixed 180px); mix is one column at `max-width: 240px`. `0.14.6-beat13g`.
+
+## 2026-10-09 (13f)
+
+- Beat 13f: a user-closed Tutor panel stays closed during review. Session flags in `panel_state.py`, set by the dock Close event or menu uncheck (programmatic hide does not count). `raise_report_dock` / `raise_grok_dock` no-op while that dock is user-closed; changing dock side does not reopen it. The reviewer card strip shows only when `may_auto_show_card` (stays hidden if the user closed the card dock or the Report). Report and Grok pane are not hooked to reviewer or `state_did_change`. Explicit opens clear the flag (Report menu, This deck, Collection, Grok / Lesson). Menubar checkable **Open panel on startup**, stored as `open_on_startup` in `grok_anki_prefs.json` (default true; a non-bool value falls back to true). On `profile_did_open` the Report shows only when that pref is true and the user has not closed it this session. AUTO prove openers still respect the flag. `0.14.5-beat13f`.
+
+## 2026-10-09 (13e)
+
+- Beat 13e: nav ←→ height pinned to the Grok button. `match_nav_height` sets a fixed height from the Grok button `sizeHint` (the Grok button is pinned to that same height). Nav QSS padding `4px 6px` → `0px 6px`. Pie Chart.js `legend.labels.color`, `generateLabels` `fontColor`, and `Chart.defaults.color` use `getComputedStyle(document.body).color`, fallback `#e8e8e8`. `0.14.4-beat13e`.
+
+## 2026-10-05 (13d)
+
+- Beat 13d: nav arrows larger without a taller button — QSS padding `4px 6px`, `font-size: 16px` bold, `min-width: 22px`, `min-height: 28px` removed; `make_nav_buttons` minimum size `22×0` (was `28×28`). Pie legend `#e8e8e8` (was `#c0c0c0` in 13c): Chart.js `labels.color`, CSS `.grok-legend` / `.grok-pie-legend`, and the HTML legend cell. Grok pane body is the WebEngine only (nav and Put back toolbar removed; Put back stays on the Report dock). Tag tree is 2-col at `min-width: 560px` and 3-col at `840px` (was 420 / 640). `mw.close` only when `GROK_ANKI_AUTO_CLOSE=1` (beat AUTO flags no longer schedule it). Weak/new counts are a 2-col `.grok-mix-grid` plus italic hint: *Weak / new counts are how many tag or deck groups land in that tier in this view.* `0.14.3-beat13d`. Gate: `out/beat13d-gate.md`.
+
 ## 2026-09-20 (13c)
 
 - Beat 13c FIX PASS: pie dock legend muted `#c0c0c0` + labels without counts (PDF HTML legend keeps counts); D/S `D9.4  S0.1d`; export skips Explorer reveal by default; nav ←→ bordered larger hit; no Report refresh on dock visibility/refocus; primary Export/This deck/Collection/Lesson fixed max-width centered. `0.14.2-beat13c`. Gate: `out/beat13c-fix.md`.

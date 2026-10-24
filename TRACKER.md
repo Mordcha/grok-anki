@@ -8,7 +8,7 @@
 | Chief brief (repo) | docs/CHIEF_BRIEF.md |
 | Tutor Runs | https://app.notion.com/p/7c7413fdb42547aa88094fa7859acc3c |
 | Run log | https://app.notion.com/p/3d99edbe455281b7b61bc518fef2edaa |
-| This ship | https://app.notion.com/p/3dc9edbe45528133b343e6d0319250d1 |
+| This ship | https://app.notion.com/p/3f09edbe455281c992dde7ef89e0aeeb |
 | Group name | **Chief assigns** |
 | PStack | Forge default on code; Deck only for technical verification; Chief does not run it |
 | v1 | analysis + report only |
@@ -28,8 +28,13 @@
 | **Beat 10** | **Landed in-repo** (2026-09-19). Lesson 414 fix: **PATH_CLIPBOARD_BARE** (copy + bare grok.com, never long `?q=`). In-panel Lesson + Export Lesson PDF. Leaf deck labels. Anki-stats-style card mix / future-due / optional FSRS. Gate: `out/beat10-lesson-stats.md`. `human_version` 0.11.0-beat10. |
 | **Beat 11** | **Landed in-repo** (2026-09-19). Top-level **Grok Tutor** menubar (after Help). Inline-SVG Card mix + Future due (PNG data-URI for QTextBrowser); legend, no in-segment text. cluster→tags/subdecks; prefix strip; alert badges; wrap + subdeck dedupe. Gate: `out/beat11-visual.md`. `human_version` 0.12.0-beat11. |
 | **Beat 12** | **Landed in-repo** (2026-09-20). Stack A **Chart.js** (vendored 4.4.8 MIT) in a Tutor QWebEngineView. Pie + FSRS stability/retrievability/difficulty. PDF via `printToPdf`. Menubar `&Grok Tutor`. Subdecks/Weaknesses dedupe. Report profile `grok_anki_report`; `grok_anki_web` unchanged. Gate: `out/beat12-graphs.md`. `human_version` 0.13.0-beat12. |
-| **Beat 13c** | **Building** → Bot green then ONE Desktop prove. |
+| **Beat 13h** | **Landed in-repo** (2026-10-09) @a254cbd `0.14.7-beat13h`. Grok button never sends an over-long `?q=` (HTTP 431): prompts over `GROK_URL_MAX` 2048 are copied and bare grok.com is loaded. Laptop owner-tested 13h on 2026-10-09 ('Looks great, nothing to fix'), source https://app.notion.com/p/3f09edbe455281c992dde7ef89e0aeeb. Desktop (DESKTOP-L6JF65U) had 0.14.7-beat13h installed Oct 9 with matching hashes: installed, unproven on Desktop. |
+| **Beat 13g** | **Landed in-repo** (2026-10-09) @78650c4 `0.14.6-beat13g`. Report dock opens wide enough for no horizontal scroll (`resizeDocks` / floating `resize`; floor 340px, cap 50% of the main window; drag min stays 128). Mix/tree grids `minmax(0, 1fr)`; pie `max-width: 100%`. |
+| **Beat 13f** | **Landed in-repo** (2026-10-09) @884817d `0.14.5-beat13f`. User-closed Report / Grok / card docks stay closed during review (session flag; reviewer hooks do not reopen). Menubar checkable **Open panel on startup** (`open_on_startup` in `grok_anki_prefs.json`, default true). |
+| **Beat 13e** | **Landed in-repo** (2026-10-09) @8a09c48 `0.14.4-beat13e`. Nav ←→ height pinned to the Grok button (`setFixedHeight` from its sizeHint; padding `0px 6px`). Pie legend `fontColor` / Chart.js label color follow the report text color (`document.body`, fallback `#e8e8e8`). |
+| **Beat 13d** | **Landed in-repo** (2026-10-05) @0b93a74 `0.14.3-beat13d`. Nav arrows 16px bold at `22×0` (no 28px min-height); pie legend `#e8e8e8`; bare Grok pane (WebEngine only); tag grid 2-col at 560px / 3-col at 840px; `mw.close` only if `GROK_ANKI_AUTO_CLOSE=1`; weak/new 2-col mix + hint. Gate: `out/beat13d-gate.md`. |
+| **Beat 13c** | **Ship** (2026-09-20) @2211e95 `0.14.2-beat13c`. Desktop prove green. Notion: https://app.notion.com/p/3e19edbe45528101a4aac005b7b8584a. Gate: `out/beat13c-fix.md`. |
 | **Beat 13b** | **Ship** (2026-09-20). Menubar/jump/pie-legend/H2/D-S/Collection/tag-jump + `MENU_SEPARATOR` import. Desktop prove green @25ed7be (`out/beat13b-desktop-prove.md`, dump+dock PNG). Notion: https://app.notion.com/p/3e19edbe455281d58642cf1cbae9f0cf. `0.14.1-beat13b`. |
 | **Beat 13** | **Landed in-repo** (2026-09-20). 14 Notion items: Chart.js leftover three + card size, one tree, jump+history, graphs at top, teal This deck/Collection `#2d5a52`, tabify Report\|Grok, Lesson `?mode=auto` with `PATH_CLIPBOARD_BARE`. Desktop prove **Ship** @8d39e88. Gate: `out/beat13-ux.md`. Research: `out/beat13-research.md`. `human_version` 0.14.0-beat13. |
 | Spike 4 | not this beat |
-| Last change | 2026-09-20 Beat 13c FIX PASS building (`0.14.2-beat13c`) |
+| Last change | 2026-10-09 Beat 13h (`0.14.7-beat13h`) @a254cbd. Laptop owner-tested 13h on 2026-10-09 ('Looks great, nothing to fix'), source https://app.notion.com/p/3f09edbe455281c992dde7ef89e0aeeb. Desktop (DESKTOP-L6JF65U) had 0.14.7-beat13h installed Oct 9 with matching hashes: installed, unproven on Desktop. |
