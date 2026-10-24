@@ -2,7 +2,7 @@
 
 ## 2026-10-24 (13j)
 
-- Beat 13j: the tag tree has one **Tags** header. Grouping-key rows sit under **Tag groups**. The extra tags from 13i (N5–N1 and any tag that did not win the key) sit under **Single tags**. Those subheaders are smaller and quieter than the primary header. An empty subsection hides its subheader. On a deck with subdecks the top header stays **Subdecks**, and the extra tags use **Single tags**. Charts and Lesson still use the one weakness key. `grok_anki_web` unchanged. `0.14.9-beat13j`. Gate: `out/beat13j-gate.md`.
+- Beat 13j: the tag tree has one **Tags** header. Grouping-key rows sit under **Tag groups**. The extra tags from 13i (N5–N1 and any tag that did not win the key) sit under **Single tags**. Those subheaders are smaller and quieter than the primary header. An empty subsection hides its subheader. On a deck with subdecks the top header stays **Subdecks**, and the extra tags use **Single tags**. Charts and Lesson still use the one weakness key. `grok_anki_web` unchanged. `0.14.9-beat13j`. Gate: `out/beat13j-gate.md`. Owner-proven on Desktop 2026-10-24; Laptop unproven.
 
 ## 2026-10-09 (13h)
 
@@ -93,4 +93,4 @@
 
 ## 2026-10-24 (13i)
 
-- Beat 13i: Collection and This deck list flat tags such as N5, N4, N3, N2, and N1. The panel was keeping one key per card (longest allowlisted `::` tag, or the deck path when the deck has subdecks), so a short tag on the note never became a row. There is no saved tag list; each report reads `notes.tags` again. Charts and Lesson still use the single weakness key (no double-count, no card text). `grok_anki_web` unchanged. `0.14.8-beat13i`. Gate: `out/beat13i-gate.md`. Placed at the end of this file so it merges with the 13d–13h changelog block.
+- Beat 13i: Collection and This deck list flat tags such as N5, N4, N3, N2, and N1. The panel was keeping one key per card (longest allowlisted `::` tag, or the deck path when the deck has subdecks), so a short tag on the note never became a row. There is no saved tag list; each report reads `notes.tags` again. Charts and Lesson still use the single weakness key (no double-count, no card text). `grok_anki_web` unchanged. `0.14.8-beat13i`. Gate: `out/beat13i-gate.md`. Placed at the end of this file so it merges with the 13d–13h changelog block. Owner-proven on Desktop 2026-10-24; Laptop unproven.
