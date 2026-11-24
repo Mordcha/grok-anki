@@ -5,10 +5,20 @@ from __future__ import annotations
 from aqt import mw
 from aqt.qt import (
     QAbstractButton,
+    QColor,
     QDockWidget,
     QEvent,
+    QIcon,
+    QLineF,
     QObject,
+    QPainter,
+    QPen,
+    QPixmap,
     QPushButton,
+    QRectF,
+    QSize,
+    QStyle,
+    QStyleOptionButton,
     Qt,
     QTabWidget,
     QTimer,
@@ -17,13 +27,24 @@ from aqt.qt import (
 )
 
 from .chrome import (
-    BTN_NAV_BACK,
-    BTN_NAV_FORWARD,
     DOCK_MIN_WIDTH,
     NAV_BUTTON_QSS,
+    NAV_ICON_COLOR,
+    NAV_ICON_DISABLED,
     TIP_NAV_BACK,
     TIP_NAV_FORWARD,
+    TITLE_CLOSE_BG,
+    TITLE_CLOSE_BORDER,
+    TITLE_CLOSE_ICON,
+    TITLE_FLOAT_BG,
+    TITLE_FLOAT_BORDER,
+    TITLE_FLOAT_ICON,
+    cross_lines,
     dock_button_tooltip,
+    nav_arrow_lines,
+    title_button_extent,
+    title_button_qss,
+    window_glyph_lines,
 )
 from .nav_history import HISTORY
 from .panel_state import (
@@ -82,8 +103,140 @@ def qt_area(side: str) -> Qt.DockWidgetArea:
     return Qt.DockWidgetArea.RightDockWidgetArea
 
 
+def _glyph_icon(
+    lines: tuple[tuple[float, float, float, float], ...],
+    color: str,
+    side: int,
+    *,
+    bg: str = "",
+    border: str = "",
+) -> QIcon:
+    """Square icon. Strokes are already centered in the square."""
+    side = max(1, int(side))
+    pm = QPixmap(side, side)
+    pm.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(pm)
+    try:
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        if bg:
+            painter.setPen(QPen(QColor(border or bg)))
+            painter.setBrush(QColor(bg))
+            painter.drawRoundedRect(QRectF(0.5, 0.5, side - 1.0, side - 1.0), 3, 3)
+        pen = QPen(QColor(color))
+        pen.setWidthF(max(1.25, side / 8.0))
+        pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+        pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+        painter.setPen(pen)
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        for x1, y1, x2, y2 in lines:
+            painter.drawLine(QLineF(x1, y1, x2, y2))
+    finally:
+        painter.end()
+    icon = QIcon()
+    icon.addPixmap(pm)
+    return icon
+
+
+class _NavButton(QPushButton):
+    """Back/forward. The arrow is painted in the middle of the button, not as a text glyph.
+
+    A 16px "←" with horizontal padding sat on the font baseline and clipped
+    inside the height pinned to the Grok button.
+    """
+
+    def __init__(self, direction: str, parent: QWidget) -> None:
+        super().__init__("", parent)
+        self._direction = direction
+
+    def _glyph_side(self) -> int:
+        room = min(self.width(), self.height()) - 8
+        if room < 10:
+            room = min(self.width(), self.height()) - 4
+        if room < 8:
+            return max(0, min(self.width(), self.height()))
+        return int(min(14, room))
+
+    def paintEvent(self, event) -> None:  # noqa: ANN001
+        del event
+        opt = QStyleOptionButton()
+        self.initStyleOption(opt)
+        opt.text = ""
+        opt.icon = QIcon()
+        painter = QPainter(self)
+        try:
+            self.style().drawControl(
+                QStyle.ControlElement.CE_PushButton, opt, painter, self
+            )
+            side = self._glyph_side()
+            if side < 4:
+                return
+            color = NAV_ICON_DISABLED if not self.isEnabled() else NAV_ICON_COLOR
+            icon = _glyph_icon(nav_arrow_lines(self._direction, side), color, side)
+            x = int(round((self.width() - side) / 2.0))
+            y = int(round((self.height() - side) / 2.0))
+            icon.paint(painter, x, y, side, side)
+        finally:
+            painter.end()
+
+
+def _title_kind(object_name: str) -> str:
+    n = (object_name or "").lower()
+    if "close" in n:
+        return "close"
+    if "float" in n:
+        return "float"
+    return ""
+
+
+def _style_title_button(btn: QAbstractButton, kind: str) -> None:
+    """Restyle Close / Undock in place. Size stays at the button's current side.
+
+    A larger fixed size would stretch the dock title row. The colored face is
+    the icon itself, so it stays visible if the style ignores the stylesheet.
+    """
+    locked = btn.property("_grok_title_side")
+    try:
+        side = int(locked) if locked else 0
+    except (TypeError, ValueError):
+        side = 0
+    if side <= 0:
+        try:
+            hint = btn.sizeHint()
+            raw = hint.height() if hint.height() > 0 else hint.width()
+        except Exception:
+            raw = 0
+        side = title_button_extent(raw)
+        if side > 0:
+            btn.setFixedSize(side, side)
+            btn.setProperty("_grok_title_side", side)
+    qss = title_button_qss(kind)
+    if qss:
+        btn.setStyleSheet(qss)
+    if side <= 0:
+        return
+    glyph = max(8, side - 4)
+    if kind == "close":
+        icon = _glyph_icon(
+            cross_lines(glyph),
+            TITLE_CLOSE_ICON,
+            glyph,
+            bg=TITLE_CLOSE_BG,
+            border=TITLE_CLOSE_BORDER,
+        )
+    else:
+        icon = _glyph_icon(
+            window_glyph_lines(glyph),
+            TITLE_FLOAT_ICON,
+            glyph,
+            bg=TITLE_FLOAT_BG,
+            border=TITLE_FLOAT_BORDER,
+        )
+    btn.setIcon(icon)
+    btn.setIconSize(QSize(glyph, glyph))
+
+
 def annotate_titlebar_buttons(dock: QDockWidget) -> int:
-    """setToolTip on Qt dock title-bar buttons. Returns how many were labeled."""
+    """Tooltips plus Close / Undock styling. Returns how many buttons were touched."""
     n = 0
     try:
         buttons = dock.findChildren(QAbstractButton)
@@ -96,10 +249,12 @@ def annotate_titlebar_buttons(dock: QDockWidget) -> int:
         except Exception:
             continue
         tip = dock_button_tooltip(name)
-        if not tip:
+        kind = _title_kind(name)
+        if not tip or not kind:
             continue
         try:
             btn.setToolTip(tip)
+            _style_title_button(btn, kind)
             n += 1
         except Exception:
             pass
@@ -181,6 +336,12 @@ def configure_dock(dock: QDockWidget) -> None:
     except Exception:
         pass
     annotate_titlebar_buttons(dock)
+    try:
+        dock.topLevelChanged.connect(
+            lambda _floating=False, d=dock: annotate_titlebar_buttons(d)
+        )
+    except Exception:
+        pass
     filt = _TitleTipFilter(dock)
     dock.installEventFilter(filt)
     _filters.append(filt)
@@ -317,19 +478,21 @@ def sync_nav_buttons() -> None:
 
 
 def make_nav_buttons(parent: QWidget, on_back, on_forward) -> tuple[QPushButton, QPushButton]:
-    """Subtle grey ← →. Disabled when that side of history is empty."""
-    back = QPushButton(BTN_NAV_BACK, parent)
+    """Grey ← → painted in the center of the button. Disabled when history is empty."""
+    back = _NavButton("left", parent)
     back.setObjectName("grok_anki_nav_back")
     back.setToolTip(TIP_NAV_BACK)
+    back.setAccessibleName(TIP_NAV_BACK)
     back.setFlat(False)
     back.setEnabled(False)
     try:
         back.setMinimumSize(22, 0)
     except Exception:
         pass
-    fwd = QPushButton(BTN_NAV_FORWARD, parent)
+    fwd = _NavButton("right", parent)
     fwd.setObjectName("grok_anki_nav_forward")
     fwd.setToolTip(TIP_NAV_FORWARD)
+    fwd.setAccessibleName(TIP_NAV_FORWARD)
     fwd.setFlat(False)
     fwd.setEnabled(False)
     try:

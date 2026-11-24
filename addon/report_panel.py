@@ -31,6 +31,7 @@ from .chrome import (
     DOCK_MIN_WIDTH,
     DOCK_TITLE,
     HUMAN_VERSION,
+    reading_scale,
     MENU_COLLECTION,
     MENU_EXPORT,
     MENU_LESSON,
@@ -150,6 +151,9 @@ _last_pdf_path: str = ""
 _last_pdf_method: str = ""
 _auto_startup = False  # AUTO prove env owns startup open (Beat 2..13 bats).
 _pending_fit = False  # Beat 13g: widen once more after the next page load.
+_font_targets: list = []
+_applied_scale = 1.0
+_screen_hooked = False
 
 
 if QTextBrowser is not None:
@@ -536,6 +540,23 @@ def _set_report_text(plain: str, rich: str | None = None) -> None:
         _text.setPlainText(plain)
 
 
+def _track_base_font(widget) -> None:
+    """Remember the unscaled point size so a later screen change does not compound."""
+    try:
+        if widget.property("_grok_base_tracked"):
+            return
+    except Exception:
+        return
+    try:
+        f = widget.font()
+        widget.setProperty("_grok_base_pt", float(f.pointSizeF()))
+        widget.setProperty("_grok_base_px", int(f.pixelSize()))
+        widget.setProperty("_grok_base_tracked", True)
+        _font_targets.append(widget)
+    except Exception:
+        pass
+
+
 def _style_primary(btn: QPushButton) -> None:
     apply_narrow_policy(btn)
     try:
@@ -548,6 +569,7 @@ def _style_primary(btn: QPushButton) -> None:
         btn.setStyleSheet("QPushButton { padding: 4px 6px; }")
     except Exception:
         pass
+    _track_base_font(btn)
 
 
 def _style_mode_button(btn: QPushButton) -> None:
@@ -562,6 +584,7 @@ def _style_mode_button(btn: QPushButton) -> None:
         btn.setStyleSheet(MODE_BUTTON_QSS)
     except Exception:
         pass
+    _track_base_font(btn)
 
 
 def _style_secondary(btn: QPushButton) -> None:
@@ -577,6 +600,7 @@ def _style_secondary(btn: QPushButton) -> None:
         btn.setFont(f)
     except Exception:
         pass
+    _track_base_font(btn)
 
 
 def _allow_wrap(text) -> None:
@@ -600,6 +624,7 @@ def _allow_wrap(text) -> None:
         text.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
     except Exception:
         pass
+    _track_base_font(text)
     try:
         doc = text.document()
         if doc is not None:
@@ -1380,13 +1405,147 @@ def open_lesson() -> None:
     _mark_updated()
 
 
+def _screen_of(widget):
+    if widget is None:
+        return None
+    try:
+        handle = widget.windowHandle()
+    except Exception:
+        return None
+    if handle is None:
+        return None
+    try:
+        return handle.screen()
+    except Exception:
+        return None
+
+
+def _screen_reading_scale() -> float | None:
+    """Scale for the screen Anki's window is actually on.
+
+    None means the window has no screen yet — caller keeps the current factor.
+    Do not fall back to the primary monitor: the owner uses a large desktop and
+    a laptop, and the primary display is not always the one Anki is on.
+    """
+    screen = _screen_of(_dock)
+    if screen is None:
+        screen = _screen_of(mw)
+    if screen is None:
+        return None
+    try:
+        geo = screen.geometry()
+        dpr = float(screen.devicePixelRatio() or 1.0)
+        phys = screen.physicalSize()
+        return reading_scale(
+            width_px=float(geo.width()) * dpr,
+            height_px=float(geo.height()) * dpr,
+            width_mm=float(phys.width()),
+            height_mm=float(phys.height()),
+            device_pixel_ratio=dpr,
+        )
+    except Exception:
+        return None
+
+
+def _apply_font_scale(scale: float) -> None:
+    for widget in list(_font_targets):
+        try:
+            base_pt = widget.property("_grok_base_pt")
+            base_px = widget.property("_grok_base_px")
+            f = widget.font()
+            if base_pt is not None and float(base_pt) > 0:
+                f.setPointSizeF(float(base_pt) * scale)
+            elif base_px is not None and int(base_px) > 0:
+                f.setPixelSize(max(1, int(round(int(base_px) * scale))))
+            else:
+                continue
+            widget.setFont(f)
+        except Exception:
+            pass
+
+
+def _rematch_nav() -> None:
+    if _dock is None:
+        return
+    try:
+        back = _dock.findChild(QPushButton, "grok_anki_nav_back")
+        fwd = _dock.findChild(QPushButton, "grok_anki_nav_forward")
+        grok = _dock.findChild(QPushButton, "grok_anki_open_grok")
+    except Exception:
+        return
+    if back is None or fwd is None or grok is None:
+        return
+    match_nav_height(back, fwd, grok)
+
+
+def _ensure_screen_hook() -> None:
+    global _screen_hooked
+    if _screen_hooked:
+        return
+    handle = None
+    for widget in (_dock, mw):
+        try:
+            handle = widget.windowHandle() if widget is not None else None
+        except Exception:
+            handle = None
+        if handle is not None:
+            break
+    if handle is None:
+        return
+    try:
+        handle.screenChanged.connect(lambda *_: _apply_reading_scale())
+        _screen_hooked = True
+    except Exception:
+        pass
+
+
+def _apply_reading_scale() -> float:
+    """Zoom the report HTML and toolbar fonts. 1.0 on a large desktop is a no-op.
+
+    The report view is raw CSS px inside QWebEngine; setZoomFactor scales the
+    report, the tree, and the chart text together. The toolbar is Qt, so it
+    gets the same factor on its point size. PDF export uses its own view and
+    is left at 1.0. The Grok pane (grok.com) is not touched.
+    """
+    global _applied_scale, _pending_fit
+    scale = _screen_reading_scale()
+    if scale is None:
+        return _applied_scale
+    if abs(scale - _applied_scale) < 0.005:
+        return scale
+    prev = _applied_scale
+    _apply_font_scale(scale)
+    if _view is not None:
+        try:
+            _view.setZoomFactor(scale)
+        except Exception:
+            pass
+    _applied_scale = scale
+    _rematch_nav()
+    if scale > prev + 0.01 and _report_visible():
+        _fit_open_width()
+        # Zoom shrinks the CSS viewport. Re-measure once so 13g still avoids h-scroll.
+        _pending_fit = True
+        _on_report_load_finished(True)
+    return scale
+
+
 def _on_visibility(visible: bool) -> None:
     """Sync menu checkmark only. Do NOT refresh — refocus/unminimize must keep scroll."""
     _sync_action(visible)
+    if visible:
+        _ensure_screen_hook()
+        _apply_reading_scale()
 
 
 def match_nav_height(btn_back, btn_fwd, ref_btn) -> int:
     """Pin nav button height to the reference (Grok) button's height."""
+    try:
+        # Drop a previous pin so a font scale can grow the row, then re-pin.
+        ref_btn.setMinimumHeight(0)
+        ref_btn.setMaximumHeight(16777215)
+    except Exception:
+        pass
     try:
         h = int(ref_btn.sizeHint().height())
     except Exception:
@@ -1553,18 +1712,20 @@ def _ensure_dock() -> QDockWidget:
     put_back = make_put_back_button(dock, body, "grok_anki_put_back")
     _style_secondary(put_back)
     title_row.addWidget(put_back)
-    qconnect(dock.visibilityChanged, _on_visibility)
-    if view is not None:
-        try:
-            qconnect(view.loadFinished, _on_report_load_finished)
-        except Exception:
-            pass
     _text = text
     _view = view
     _lib_btn = lib_btn
     _deck_btn = deck_btn
     _put_back = put_back
     _dock = dock
+    qconnect(dock.visibilityChanged, _on_visibility)
+    if view is not None:
+        try:
+            qconnect(view.loadFinished, _on_report_load_finished)
+        except Exception:
+            pass
+    _ensure_screen_hook()
+    _apply_reading_scale()
     return dock
 
 
