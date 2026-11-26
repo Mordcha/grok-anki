@@ -55,7 +55,7 @@ h3.grok-tag-sub {
   margin: 8px 0 4px;
   border-bottom: none;
 }
-/* Counts legend is PDF-only; dock uses Chart.js labels without counts. */
+/* Count table is PDF-only. On screen the card-count names are the grid below. */
 .grok-legend,
 .grok-pie-legend {
   color: #e8e8e8;
@@ -65,6 +65,37 @@ h3.grok-tag-sub {
   color: #e8e8e8;
 }
 .grok-pie-legend { display: none; margin: 4px auto 10px; }
+/* On-screen card-count legend. Three entries per line, outside the 180px canvas
+   (the Chart.js legend was drawing inside that box and scrunching the labels).
+   Counts stay on the PDF table (.grok-pie-legend). */
+.grok-pie-keys {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px 12px;
+  list-style: none;
+  margin: 6px 0 10px;
+  padding: 0;
+  color: #e8e8e8;
+}
+.grok-pie-key {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: #e8e8e8;
+}
+.grok-pie-swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  flex: 0 0 auto;
+}
+.grok-pie-key-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
 .grok-mix {
   margin: 0 0 10px;
 }
@@ -197,5 +228,6 @@ canvas { display: block; max-width: 100%; }
   .grok-hist-wrap { max-width: 480px; height: 200px; }
   .grok-chart-card-hist { max-width: 480px; }
   .grok-pie-legend { display: table; }
+  .grok-pie-keys { display: none; }
   ::-webkit-scrollbar { display: none; }
 }

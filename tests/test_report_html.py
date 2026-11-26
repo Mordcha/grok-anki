@@ -527,7 +527,8 @@ def test_html_chartjs_canvases_from_mock_graphs():
     assert "<h2>Card stability</h2>" in html
     assert "<h2>Card retrievability</h2>" in html
     assert "<h2>Card difficulty</h2>" in html
-    assert "generateLabels" in html
+    assert "grok-pie-keys" in html
+    assert "legend: { display: false }" in html
     assert "toLocaleString" in html
 
 
@@ -620,7 +621,7 @@ def test_pie_legend_counts_with_thousands_commas():
     assert "Mature (1,250)" in html
     assert "New (4)" in html
     assert "grok-pie-legend" in html
-    assert "generateLabels" in html
+    assert "grok-pie-keys" in html
     assert "toLocaleString" in html
     assert "en-US" in html
 
@@ -703,22 +704,19 @@ def test_pie_dock_legend_white_and_label_only():
     src = (_P(__file__).resolve().parents[1] / "addon" / "report_html.py").read_text(
         encoding="utf-8"
     )
-    # Pie Chart.js legend must be white again (13c had muted #c0c0c0).
-    assert 'generateLabels: grokPieGenerateLabels' in src
-    pie_leg = src.split("generateLabels: grokPieGenerateLabels", 1)[0]
-    pie_leg = pie_leg[pie_leg.rfind("legend:") :]
-    assert "color: grokFg" in pie_leg
-    assert 'color: "#c0c0c0"' not in pie_leg
-    # Custom generateLabels must set fontColor or Chart.js draws black text.
-    assert "fontColor: grokFg" in src
+    # In-canvas pie legend is off. Labels are the HTML grid, still #e8e8e8, no counts.
+    pie_boot = src.split("var pie = data.pie", 1)[1].split("var tier =", 1)[0]
+    assert "legend: { display: false }" in pie_boot
+    assert "generateLabels" not in pie_boot
     assert "getComputedStyle(document.body).color" in src
-    assert 'text: String(lab || "")' in src
     css = (_P(__file__).resolve().parents[1] / "addon" / "web" / "report.css").read_text(
         encoding="utf-8"
     )
-    assert "display: none" in css.split(".grok-pie-legend", 1)[1][:200]
+    assert "display: none" in css.split(".grok-pie-legend", 1)[1][:400]
     assert ".grok-legend" in css
     assert "color: #e8e8e8" in css
+    keys = css.split(".grok-pie-keys", 1)[1].split("}", 1)[0]
+    assert "repeat(3, minmax(0, 1fr))" in keys
 
 
 def test_mix_badges_two_col_with_italic_hint():

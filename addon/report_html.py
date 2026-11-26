@@ -681,6 +681,27 @@ def _legend_html(
     )
 
 
+def _pie_screen_legend(items: Sequence[tuple[str, int, str]]) -> str:
+    """On-screen pie legend: label only, three per line via .grok-pie-keys.
+
+    Drawn outside the canvas. The PDF table (_pie_count_legend) keeps counts.
+    """
+    if not items:
+        return ""
+    cells: list[str] = []
+    for lab, _n, color in items:
+        fill = DARK_BARS.fill if is_near_white(color) else color
+        cells.append(
+            '<li class="grok-pie-key">'
+            f'<span class="grok-pie-swatch" style="background:{_esc(fill)}"></span>'
+            f'<span class="grok-pie-key-name">{_esc(lab)}</span>'
+            "</li>"
+        )
+    return (
+        '<ul class="grok-pie-keys" data-per-line="3">' + "".join(cells) + "</ul>"
+    )
+
+
 def _pie_count_legend(items: Sequence[tuple[str, int, str]]) -> str:
     """HTML pie legend with counts — PDF printToPdf must show Mature (1,250)."""
     if not items:
@@ -1148,21 +1169,6 @@ _CHART_BOOT = """
   function grokLabelWithCount(lab, n) {
     return String(lab || "") + " (" + grokFmtCount(n) + ")";
   }
-  function grokPieGenerateLabels(chart) {
-    /* Dock: label only (no counts). PDF uses HTML .grok-pie-legend with counts. */
-    var ds = (chart.data && chart.data.datasets && chart.data.datasets[0]) || {};
-    var colors = ds.backgroundColor || [];
-    return (chart.data.labels || []).map(function (lab, i) {
-      return {
-        text: String(lab || ""),
-        fillStyle: colors[i],
-        strokeStyle: colors[i],
-        fontColor: grokFg,
-        hidden: false,
-        index: i
-      };
-    });
-  }
   var pie = data.pie || {};
   var pieCanvas = document.getElementById("grok-chart-pie");
   if (pieCanvas && pie.data && pie.data.length) {
@@ -1178,16 +1184,9 @@ _CHART_BOOT = """
         animation: false,
         resizeDelay: 50,
         plugins: {
-          legend: {
-            position: "bottom",
-            labels: {
-              color: grokFg,
-              font: { size: 11 },
-              boxWidth: 10,
-              padding: 6,
-              generateLabels: grokPieGenerateLabels
-            }
-          },
+          /* Labels are the HTML .grok-pie-keys grid (3 per line). An in-canvas
+             legend is stuck in the 180px pie box and scrunches the entries. */
+          legend: { display: false },
           tooltip: {
             callbacks: {
               label: function (ctx) {
@@ -1335,6 +1334,7 @@ def _graphs_html(payload: GraphPayload, *, due_soon_heading_text: str = "Due soo
         f'<canvas id="grok-chart-pie" class="grok-chart" data-chart="pie" '
         f'data-renderer="{CHART_RENDERER}" width="180" height="180"></canvas>',
         "</div>",
+        _pie_screen_legend(payload.pie) if payload.pie else "",
         _pie_count_legend(payload.pie) if payload.pie else "",
         "</div>",
     ]

@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-11-24 (13k)
+
+- Beat 13k: four visual fixes on the Grok Tutor panels. Report text was fixed CSS pixels (body 13px, captions and Chart.js 11px), comfortable on a large ~110 PPI desktop and too small on a laptop. `reading_scale` is an extra factor on top of OS DPI: **1.0** at 24 inches and up (a 27" 1440p desktop and a 32" 4K desktop at 150% stay put), about **1.2** on a 14" laptop already at 150%, and **1.4** on a 14" 1080p panel left at 100%. The report view applies it with `QWebEngineView.setZoomFactor` (report HTML, tree, chart text). The toolbar applies the same factor to its Qt point size. Unknown screen or a nonsense PPI stays 1.0. PDF export is a separate view and stays at 1.0. `grok_anki_web` and the Grok pane page are unchanged.
+- Card-count legend is an HTML grid, **three entries per line**, under the pie instead of inside the 180px canvas. Labels only (no counts) on screen; the PDF count table is unchanged. The tier doughnut legend is unchanged.
+- Back/forward arrows are painted in the center of the buttons. The old 16px text glyph plus 6px horizontal padding was clipped in the height pinned to the Grok button.
+- Close and Undock use the panel's button styling. Close is dull crimson `#7a3a42` (with the teal accent `#2d5a52`). Their side is locked to the button's existing size hint, so the dock title row does not grow. Same chrome on the Report dock and the Grok dock. `0.14.10-beat13k`. Landed in-repo, unproven in real Anki. Gate: `out/beat13k-gate.md`.
+
 ## 2026-10-24 (13j)
 
 - Beat 13j: the tag tree has one **Tags** header. Grouping-key rows sit under **Tag groups**. The extra tags from 13i (N5–N1 and any tag that did not win the key) sit under **Single tags**. Those subheaders are smaller and quieter than the primary header. An empty subsection hides its subheader. On a deck with subdecks the top header stays **Subdecks**, and the extra tags use **Single tags**. Charts and Lesson still use the one weakness key. `grok_anki_web` unchanged. `0.14.9-beat13j`. Gate: `out/beat13j-gate.md`. Owner-proven on Desktop 2026-10-24; Laptop unproven.
