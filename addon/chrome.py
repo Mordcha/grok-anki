@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import math
 
-HUMAN_VERSION = "0.14.10-beat13k"
+HUMAN_VERSION = "0.14.11-beat13l"
 
 # Narrow enough that the user can drag the dock to ≤ ~25% of the main window.
 # Beat 8 was 200; owner rejected that as still too wide. Inner widgets must
@@ -281,6 +281,25 @@ TITLE_FLOAT_BG_HOVER = "#4a4a4a"
 TITLE_FLOAT_BORDER = "#6a6a6a"
 TITLE_FLOAT_ICON = "#e8e8e8"
 
+# The native QDockWidget strip (the "Report" label and the ~18px Undock/Close
+# buttons) is removed. Qt still needs a title-bar widget tall enough to grab,
+# or a floating dock cannot be dragged or dropped back. That widget is the
+# toolbar row, not a second title line. 0 means no extra native strip.
+NATIVE_TITLE_STRIP_PX = 0
+REPORT_TITLEBAR_NAME = "grok_anki_report_titlebar"
+# Report toolbar, left to right. The stretch sits between these two groups.
+REPORT_ROW_LEFT: tuple[str, ...] = (
+    "grok_anki_nav_back",
+    "grok_anki_nav_forward",
+    "grok_anki_open_grok",
+    "grok_anki_refresh",
+)
+REPORT_ROW_RIGHT: tuple[str, ...] = (
+    "grok_anki_put_back",
+    "grok_anki_report_undock",
+    "grok_anki_report_close",
+)
+
 TEXT_SCROLL_QSS = """
 QScrollBar:vertical {
   width: 8px;
@@ -343,6 +362,47 @@ def ordered_insert_index(existing_names: list[str], new_name: str) -> int:
         if order.get(name, 99) > target:
             return i
     return len(existing_names)
+
+
+def chrome_button_size(nav_width: int, nav_height: int) -> tuple[int, int]:
+    """Undock / Close match the back and forward buttons, width and height."""
+    try:
+        width = int(nav_width)
+        height = int(nav_height)
+    except (TypeError, ValueError):
+        return (0, 0)
+    if width <= 0 or height <= 0:
+        return (0, 0)
+    return (width, height)
+
+
+def undock_next_floating(is_floating: bool) -> bool:
+    """Float a docked Report. Pressing Undock again docks it (same as Put back)."""
+    return not bool(is_floating)
+
+
+def report_chrome_qss(kind: str) -> str:
+    """Face for the Report toolbar Undock / Close buttons. Size comes from the nav buttons."""
+    if kind == "close":
+        bg, hover, border = TITLE_CLOSE_BG, TITLE_CLOSE_BG_HOVER, TITLE_CLOSE_BORDER
+        name = "grok_anki_report_close"
+    elif kind == "undock":
+        bg, hover, border = TITLE_FLOAT_BG, TITLE_FLOAT_BG_HOVER, TITLE_FLOAT_BORDER
+        name = "grok_anki_report_undock"
+    else:
+        return ""
+    return (
+        f"QPushButton#{name} {{"
+        f"background-color: {bg};"
+        f"border: 1px solid {border};"
+        "border-radius: 6px;"
+        "padding: 0px;"
+        "margin: 0px;"
+        "}"
+        f"QPushButton#{name}:hover {{"
+        f"background-color: {hover};"
+        "}"
+    )
 
 
 def title_button_extent(size_hint_px: int) -> int:

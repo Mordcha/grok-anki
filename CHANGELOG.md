@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-11-27 (13l)
+
+- Beat 13l: the Report dock no longer has a separate title line. The "Report" label and the tiny native Undock / Close buttons are gone. Back, Forward, Grok, and Refresh stay on one row, with Refresh beside Grok. Undock and Close sit at the right end of that row, the same width and height as Back and Forward. Close stays dull crimson `#7a3a42`. Undock stays the dark panel face `#3a3a3a`. Dragging the empty part of that row still floats the panel and can drop it back; Undock toggles float, and Put back (visible while floating) docks it. The Report tab title stays "Report". The Grok dock keeps its own title bar and its native Undock / Close buttons. Screen scaling from 13k still resizes this row. `0.14.11-beat13l`. Landed in-repo, unproven in real Anki. Gate: `out/beat13l-gate.md`.
+
 ## 2026-11-24 (13k)
 
 - Beat 13k: four visual fixes on the Grok Tutor panels. Report text was fixed CSS pixels (body 13px, captions and Chart.js 11px), comfortable on a large ~110 PPI desktop and too small on a laptop. `reading_scale` is an extra factor on top of OS DPI: **1.0** at 24 inches and up (a 27" 1440p desktop and a 32" 4K desktop at 150% stay put), about **1.2** on a 14" laptop already at 150%, and **1.4** on a 14" 1080p panel left at 100%. The report view applies it with `QWebEngineView.setZoomFactor` (report HTML, tree, chart text). The toolbar applies the same factor to its Qt point size. Unknown screen or a nonsense PPI stays 1.0. PDF export is a separate view and stays at 1.0. `grok_anki_web` and the Grok pane page are unchanged.

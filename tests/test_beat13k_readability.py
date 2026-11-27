@@ -37,7 +37,7 @@ def _screen(diag_in: float, w_px: float, h_px: float, dpr: float) -> float:
 
 
 def test_version_beat13k():
-    assert HUMAN_VERSION == "0.14.10-beat13k"
+    assert HUMAN_VERSION == "0.14.11-beat13l"
 
 
 def test_reading_scale_desktop_stays_put_laptop_grows():

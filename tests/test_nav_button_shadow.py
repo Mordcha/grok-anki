@@ -11,10 +11,10 @@ REPORT = ROOT / "addon" / "report_panel.py"
 
 def test_ensure_dock_does_not_shadow_nav_callbacks() -> None:
     src = REPORT.read_text(encoding="utf-8")
-    assert "btn_back, btn_fwd = make_nav_buttons(body, nav_back, nav_forward)" in src
+    assert "btn_back, btn_fwd = make_nav_buttons(title_bar, nav_back, nav_forward)" in src
     assert "title_row.addWidget(btn_back)" in src
     assert "title_row.addWidget(btn_fwd)" in src
-    assert "nav_back, nav_fwd = make_nav_buttons(body, nav_back, nav_forward)" not in src
+    assert "nav_back, nav_fwd = make_nav_buttons(" not in src
     assert "def _consume_beat13_auto_file()" in src
 
 

@@ -8,6 +8,7 @@ from aqt.qt import (
     QColor,
     QDockWidget,
     QEvent,
+    QHBoxLayout,
     QIcon,
     QLineF,
     QObject,
@@ -17,6 +18,7 @@ from aqt.qt import (
     QPushButton,
     QRectF,
     QSize,
+    QSizePolicy,
     QStyle,
     QStyleOptionButton,
     Qt,
@@ -31,6 +33,9 @@ from .chrome import (
     NAV_BUTTON_QSS,
     NAV_ICON_COLOR,
     NAV_ICON_DISABLED,
+    REPORT_TITLEBAR_NAME,
+    TIP_DOCK_CLOSE,
+    TIP_DOCK_FLOAT,
     TIP_NAV_BACK,
     TIP_NAV_FORWARD,
     TITLE_CLOSE_BG,
@@ -39,11 +44,14 @@ from .chrome import (
     TITLE_FLOAT_BG,
     TITLE_FLOAT_BORDER,
     TITLE_FLOAT_ICON,
+    chrome_button_size,
     cross_lines,
     dock_button_tooltip,
     nav_arrow_lines,
+    report_chrome_qss,
     title_button_extent,
     title_button_qss,
+    undock_next_floating,
     window_glyph_lines,
 )
 from .nav_history import HISTORY
@@ -88,8 +96,6 @@ def apply_narrow_policy(widget, *, ignored: bool = False) -> None:
     except Exception:
         pass
     try:
-        from aqt.qt import QSizePolicy
-
         pol = widget.sizePolicy()
         h = QSizePolicy.Policy.Ignored if ignored else QSizePolicy.Policy.Preferred
         widget.setSizePolicy(h, pol.verticalPolicy())
@@ -179,6 +185,229 @@ class _NavButton(QPushButton):
             painter.end()
 
 
+class _ReportTitleBar(QWidget):
+    """Toolbar row used as the Report dock's title bar.
+
+    A zero-height title bar also deletes the native "Report" strip, and it
+    deletes the only surface Qt will drag. Mouse events that land on this bar
+    (the stretch between the buttons) are ignored so QDockWidget can float the
+    dock and drop it back. Buttons keep their own clicks.
+    """
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setObjectName(REPORT_TITLEBAR_NAME)
+        self._row = QHBoxLayout(self)
+        self._row.setContentsMargins(6, 2, 6, 2)
+        self._row.setSpacing(4)
+        self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
+
+    def row(self) -> QHBoxLayout:
+        return self._row
+
+    def mousePressEvent(self, event) -> None:  # noqa: ANN001
+        event.ignore()
+
+    def mouseMoveEvent(self, event) -> None:  # noqa: ANN001
+        event.ignore()
+
+    def mouseReleaseEvent(self, event) -> None:  # noqa: ANN001
+        event.ignore()
+
+    def mouseDoubleClickEvent(self, event) -> None:  # noqa: ANN001
+        event.ignore()
+
+
+class _ReportChromeButton(QPushButton):
+    """Undock or Close, same outer size as Back/Forward, glyph centered."""
+
+    def __init__(self, kind: str, parent: QWidget) -> None:
+        if kind not in ("undock", "close"):
+            raise ValueError(kind)
+        super().__init__("", parent)
+        self._kind = kind
+        self.setFlat(False)
+        try:
+            self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        except Exception:
+            pass
+        try:
+            self.setCursor(Qt.CursorShape.PointingHandCursor)
+        except Exception:
+            pass
+
+    def _glyph_side(self) -> int:
+        room = min(self.width(), self.height()) - 8
+        if room < 10:
+            room = min(self.width(), self.height()) - 4
+        if room < 8:
+            return max(0, min(self.width(), self.height()))
+        return int(min(14, room))
+
+    def paintEvent(self, event) -> None:  # noqa: ANN001
+        del event
+        opt = QStyleOptionButton()
+        self.initStyleOption(opt)
+        opt.text = ""
+        opt.icon = QIcon()
+        painter = QPainter(self)
+        try:
+            self.style().drawControl(
+                QStyle.ControlElement.CE_PushButton, opt, painter, self
+            )
+            side = self._glyph_side()
+            if side < 4:
+                return
+            if self._kind == "close":
+                lines = cross_lines(side)
+                color = TITLE_CLOSE_ICON
+            elif self._kind == "undock":
+                lines = window_glyph_lines(side)
+                color = TITLE_FLOAT_ICON
+            else:
+                return
+            icon = _glyph_icon(lines, color, side)
+            x = int(round((self.width() - side) / 2.0))
+            y = int(round((self.height() - side) / 2.0))
+            icon.paint(painter, x, y, side, side)
+        finally:
+            painter.end()
+
+
+def _native_title_button(object_name: str) -> bool:
+    n = (object_name or "").lower()
+    return n.startswith("qt_dockwidget_") and ("close" in n or "float" in n)
+
+
+def _suppress_native_title_buttons(dock: QDockWidget) -> None:
+    """Hide Qt's own Undock/Close once the Report toolbar is the title bar.
+
+    Grok never sets that title bar, so its native buttons stay put.
+    """
+    try:
+        bar = dock.titleBarWidget()
+    except Exception:
+        return
+    if bar is None:
+        return
+    try:
+        if bar.objectName() != REPORT_TITLEBAR_NAME:
+            return
+    except Exception:
+        return
+    try:
+        buttons = dock.findChildren(QAbstractButton)
+    except Exception:
+        return
+    for btn in buttons:
+        try:
+            if _native_title_button(btn.objectName() or ""):
+                btn.hide()
+        except Exception:
+            pass
+
+
+def apply_report_title_bar(dock: QDockWidget) -> _ReportTitleBar:
+    """Replace the native Report title strip. Safe to call again."""
+    try:
+        existing = dock.titleBarWidget()
+    except Exception:
+        existing = None
+    if isinstance(existing, _ReportTitleBar):
+        _suppress_native_title_buttons(dock)
+        return existing
+    bar = _ReportTitleBar(dock)
+    try:
+        dock.setTitleBarWidget(bar)
+    except Exception:
+        return bar
+    _suppress_native_title_buttons(dock)
+    try:
+        dock.topLevelChanged.connect(
+            lambda _floating=False, d=dock: _suppress_native_title_buttons(d)
+        )
+    except Exception:
+        pass
+    return bar
+
+
+def make_report_chrome_buttons(
+    parent: QWidget, dock: QDockWidget
+) -> tuple[QPushButton, QPushButton]:
+    """Undock toggles floating. Close sends the dock Close event (user-close)."""
+    undock = _ReportChromeButton("undock", parent)
+    undock.setObjectName("grok_anki_report_undock")
+    undock.setToolTip(TIP_DOCK_FLOAT)
+    undock.setAccessibleName(TIP_DOCK_FLOAT)
+    close = _ReportChromeButton("close", parent)
+    close.setObjectName("grok_anki_report_close")
+    close.setToolTip(TIP_DOCK_CLOSE)
+    close.setAccessibleName(TIP_DOCK_CLOSE)
+    try:
+        undock.setStyleSheet(report_chrome_qss("undock"))
+        close.setStyleSheet(report_chrome_qss("close"))
+    except Exception:
+        pass
+
+    def _toggle_float(_checked: bool = False) -> None:
+        try:
+            dock.setFloating(undock_next_floating(bool(dock.isFloating())))
+        except Exception:
+            pass
+
+    def _close_panel(_checked: bool = False) -> None:
+        try:
+            dock.close()
+        except Exception:
+            pass
+
+    qconnect(undock.clicked, _toggle_float)
+    qconnect(close.clicked, _close_panel)
+    return undock, close
+
+
+def match_chrome_buttons(
+    undock: QPushButton, close: QPushButton, nav: QPushButton
+) -> tuple[int, int]:
+    """Copy the back/forward button's current size onto Undock and Close."""
+    width = 0
+    height = 0
+    try:
+        hint = nav.sizeHint()
+        width = int(hint.width())
+        height = int(hint.height())
+    except Exception:
+        pass
+    # setFixedHeight / setFixedSize clamp min and max. sizeHint() can ignore that
+    # until the button is on screen, and width() before show is often Qt's 100px default.
+    try:
+        min_w = int(nav.minimumWidth())
+        max_w = int(nav.maximumWidth())
+        if 0 < min_w == max_w:
+            width = min_w
+        min_h = int(nav.minimumHeight())
+        max_h = int(nav.maximumHeight())
+        if 0 < min_h == max_h:
+            height = min_h
+    except Exception:
+        pass
+    try:
+        if bool(nav.isVisible()) and int(nav.width()) > 0 and int(nav.height()) > 0:
+            width = int(nav.width())
+            height = int(nav.height())
+    except Exception:
+        pass
+    size = chrome_button_size(width, height)
+    if size == (0, 0):
+        return size
+    for btn in (undock, close):
+        try:
+            btn.setFixedSize(size[0], size[1])
+        except Exception:
+            pass
+    return size
+
+
 def _title_kind(object_name: str) -> str:
     n = (object_name or "").lower()
     if "close" in n:
@@ -248,6 +477,10 @@ def annotate_titlebar_buttons(dock: QDockWidget) -> int:
             name = btn.objectName() or ""
         except Exception:
             continue
+        # Report toolbar Undock/Close are not the native 18px buttons.
+        # Grok's buttons are still qt_dockwidget_closebutton / floatbutton.
+        if not _native_title_button(name):
+            continue
         tip = dock_button_tooltip(name)
         kind = _title_kind(name)
         if not tip or not kind:
@@ -258,6 +491,7 @@ def annotate_titlebar_buttons(dock: QDockWidget) -> int:
             n += 1
         except Exception:
             pass
+    _suppress_native_title_buttons(dock)
     return n
 
 
