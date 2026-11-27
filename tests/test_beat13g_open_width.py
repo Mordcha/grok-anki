@@ -148,6 +148,6 @@ def test_css_no_forced_min_width_or_fixed_pie_cap():
 
 
 def test_version_current():
-    assert HUMAN_VERSION == "0.14.10-beat13k"
+    assert HUMAN_VERSION == "0.14.11-beat13l"
     manifest = json.loads((ADDON / "manifest.json").read_text(encoding="utf-8"))
-    assert manifest["human_version"] == "0.14.10-beat13k"
+    assert manifest["human_version"] == "0.14.11-beat13l"

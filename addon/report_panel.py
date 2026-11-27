@@ -53,8 +53,11 @@ from .chrome import (
 from .dock_chrome import (
     all_docks,
     apply_narrow_policy,
+    apply_report_title_bar,
     current_side,
     make_nav_buttons,
+    make_report_chrome_buttons,
+    match_chrome_buttons,
     qt_area,
     raise_report_dock,
     register_dock,
@@ -1471,11 +1474,15 @@ def _rematch_nav() -> None:
         back = _dock.findChild(QPushButton, "grok_anki_nav_back")
         fwd = _dock.findChild(QPushButton, "grok_anki_nav_forward")
         grok = _dock.findChild(QPushButton, "grok_anki_open_grok")
+        undock = _dock.findChild(QPushButton, "grok_anki_report_undock")
+        close = _dock.findChild(QPushButton, "grok_anki_report_close")
     except Exception:
         return
     if back is None or fwd is None or grok is None:
         return
     match_nav_height(back, fwd, grok)
+    if undock is not None and close is not None:
+        match_chrome_buttons(undock, close, back)
 
 
 def _ensure_screen_hook() -> None:
@@ -1536,6 +1543,7 @@ def _on_visibility(visible: bool) -> None:
     if visible:
         _ensure_screen_hook()
         _apply_reading_scale()
+        _rematch_nav()
 
 
 def match_nav_height(btn_back, btn_fwd, ref_btn) -> int:
@@ -1632,22 +1640,6 @@ def _ensure_dock() -> QDockWidget:
     except Exception:
         pass
 
-    title_row = QHBoxLayout()
-    title_row.setSpacing(4)
-    # Locals must not shadow module nav_back()/nav_forward() (UnboundLocalError).
-    btn_back, btn_fwd = make_nav_buttons(body, nav_back, nav_forward)
-    grok_btn = _mk_btn(body, BTN_GROK, TIP_GROK, "grok_anki_open_grok", open_in_grok)
-    _style_secondary(grok_btn)
-    refresh_btn = _mk_btn(body, BTN_REFRESH, TIP_REFRESH, "grok_anki_refresh", refresh)
-    _style_secondary(refresh_btn)
-    # Beat 13e: nav buttons exactly as tall as Grok/Refresh; only arrows larger.
-    match_nav_height(btn_back, btn_fwd, grok_btn)
-    title_row.addWidget(btn_back)
-    title_row.addWidget(btn_fwd)
-    title_row.addWidget(grok_btn)
-    title_row.addStretch(1)
-    title_row.addWidget(refresh_btn)
-
     primary = QHBoxLayout()
     primary.setSpacing(4)
     export_btn = _mk_btn(body, BTN_EXPORT, TIP_EXPORT, "grok_anki_export", export_current)
@@ -1701,17 +1693,38 @@ def _ensure_dock() -> QDockWidget:
     else:
         surface = view
 
-    layout.addLayout(title_row)
     layout.addLayout(primary)
     layout.addWidget(surface, 1)
     dock = QDockWidget(DOCK_TITLE, mw)
     dock.setObjectName("grok_anki_report")
     dock.setWidget(body)
+    # Native title strip (the "Report" label and the tiny Undock/Close buttons)
+    # is replaced by this toolbar. The tab title stays "Report".
+    title_bar = apply_report_title_bar(dock)
+    title_row = title_bar.row()
+    title_row.setSpacing(4)
+    # Locals must not shadow module nav_back()/nav_forward() (UnboundLocalError).
+    btn_back, btn_fwd = make_nav_buttons(title_bar, nav_back, nav_forward)
+    grok_btn = _mk_btn(title_bar, BTN_GROK, TIP_GROK, "grok_anki_open_grok", open_in_grok)
+    _style_secondary(grok_btn)
+    refresh_btn = _mk_btn(title_bar, BTN_REFRESH, TIP_REFRESH, "grok_anki_refresh", refresh)
+    _style_secondary(refresh_btn)
+    undock_btn, close_btn = make_report_chrome_buttons(title_bar, dock)
+    # Beat 13e: nav height matches Grok. 13l: Undock and Close match Back/Forward.
+    match_nav_height(btn_back, btn_fwd, grok_btn)
+    match_chrome_buttons(undock_btn, close_btn, btn_back)
+    title_row.addWidget(btn_back)
+    title_row.addWidget(btn_fwd)
+    title_row.addWidget(grok_btn)
+    title_row.addWidget(refresh_btn)
+    title_row.addStretch(1)
     mw.addDockWidget(qt_area(current_side()), dock)
     register_dock(dock)
-    put_back = make_put_back_button(dock, body, "grok_anki_put_back")
+    put_back = make_put_back_button(dock, title_bar, "grok_anki_put_back")
     _style_secondary(put_back)
     title_row.addWidget(put_back)
+    title_row.addWidget(undock_btn)
+    title_row.addWidget(close_btn)
     _text = text
     _view = view
     _lib_btn = lib_btn
@@ -1726,6 +1739,13 @@ def _ensure_dock() -> QDockWidget:
             pass
     _ensure_screen_hook()
     _apply_reading_scale()
+    # Layout may not have run yet. Pin Undock/Close to Back/Forward again
+    # once the row has a real size (screen scale uses this same path).
+    _rematch_nav()
+    try:
+        QTimer.singleShot(0, _rematch_nav)
+    except Exception:
+        pass
     return dock
 
 
